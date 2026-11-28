@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SalesWorkMode, SalesWorkModeSidebar } from './SalesWorkMode.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './SupportWorkMode.js';
@@ -35,7 +35,7 @@ beforeEach(() => {
     return {ok:true,value:data[method]};
   });
 });
-afterEach(() => { cleanup(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
 
 describe('Salesforce profile surfaces', () => {
   it('opens real case rows, switches queues, searches customer/number and refreshes', async () => {
@@ -118,6 +118,46 @@ describe('Salesforce profile surfaces', () => {
     fireEvent.change(screen.getByLabelText('Find account or opportunity'),{target:{value:'wrong'}});
     expect(screen.getByText('No accounts match.')).toBeTruthy();
     expect((await listProfileConnections('salesforce'))[0].id).toBe(org.id);
+  });
+
+  it('applies the locally selected ownership scope to both Sales surfaces, remembers it, and isolates personal profiles', async () => {
+    rpc.mockImplementation(async (_plugin: string, method: string, args: {scope:string}) => {
+      if (method === 'sales.orgs') return [org];
+      const visible = args.scope === 'all';
+      return { ok:true, snapshot:{org, accounts: visible ? [account] : [], opportunities: visible ? [deal] : [], fetchedAt:10} };
+    });
+    const view = (id: string) => <>
+      <SalesWorkModeSidebar {...props} subPath={'accounts~'+org.id} openPage={vi.fn()} viewProfile={{...viewProfile,id}}/>
+      <SalesWorkMode {...props} subPath={'accounts~'+org.id} viewProfile={{...viewProfile,id}}/>
+    </>;
+    const ui=render(view('sales'));
+    expect(await screen.findByText('You own no accounts in this org.')).toBeTruthy();
+    expect(screen.getByText('No accounts or opportunities in this scope.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Sales record scope'),{target:{value:'all'}});
+    await screen.findByRole('button',{name:'Redwood'});
+    expect(screen.getByText('Accounts and opportunities')).toBeTruthy();
+    expect(screen.getByRole('button',{name:/Redwood.*1 open/})).toBeTruthy();
+    ui.rerender(view('other-profile'));
+    expect(await screen.findByText('You own no accounts in this org.')).toBeTruthy();
+    ui.rerender(view('sales'));
+    await screen.findByRole('button',{name:'Redwood'});
+    expect((screen.getByLabelText('Sales record scope') as HTMLSelectElement).value).toBe('all');
+  });
+
+  it('keeps the scope usable when browser storage is blocked and responds to profile changes in other windows', async () => {
+    localStorage.setItem('salesforce.view-profile.all-visible.v1', '{invalid');
+    render(<SalesWorkMode {...props} subPath={'accounts~'+org.id}/>);
+    const input = await screen.findByLabelText('Sales record scope') as HTMLSelectElement;
+    expect(input.value).toBe('mine');
+    const blocked = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      fireEvent.change(input, {target:{value:'all'}});
+      expect(blocked).toHaveBeenCalled();
+      expect(input.value).toBe('all');
+    } finally { blocked.mockRestore(); }
+    act(() => window.dispatchEvent(new StorageEvent('storage',{key:'salesforce.view-profile.all-visible.v1'})));
+    await waitFor(() => expect((screen.getByLabelText('Sales record scope') as HTMLSelectElement).value).toBe('mine'));
+    await screen.findByLabelText('Search accounts');
   });
 
   it('retains a filtered Sales home through local connection selection and refreshes the same org',async () => {

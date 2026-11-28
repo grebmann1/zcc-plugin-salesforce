@@ -22,7 +22,8 @@ const test = base.extend({
         Description: 'Power indicator is off.', Account: { Name: 'Redwood' },
       }] : query.includes(' FROM Opportunity ') ? [{
         Id: dealId, Name: 'Redwood expansion', AccountId: accountId, StageName: 'Discovery', CloseDate: '2026-10-01',
-      }] : query.includes(' FROM Account ') ? [{ Id: accountId, Name: 'Redwood' }] : [];
+      }] : query.includes(' FROM Account ') ? [{ Id: accountId, Name: 'Redwood' },
+        ...(!query.includes('USING SCOPE mine') && !query.includes('WHERE Id') ? [{Id:'001000000000002AAA', Name:'Shared customer'}] : [])] : [];
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ done: true, totalSize: rows.length, records: rows }));
     });
@@ -56,6 +57,11 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await expect.poll(() => page.evaluate(async () => (await window.cc.pluginApps.list()).find(p => p.id === 'salesforce')?.status), {timeout:30_000}).toMatch(/running|needs-configuration/);
   await switchTo('Sales');
   await page.getByLabel('Salesforce org').selectOption({ label: 'crm-fixture' });
+  await expect(page.getByLabel('Sales record scope')).toHaveValue('mine');
+  await page.getByLabel('Sales record scope').selectOption('all');
+  await expect(page.locator('.sf-sales-sidebar').getByRole('button', { name: 'Shared customer' })).toBeVisible();
+  await page.getByLabel('Sales record scope').selectOption('mine');
+  await expect(page.locator('.sf-sales-sidebar').getByRole('button', { name: 'Shared customer' })).toHaveCount(0);
   await page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ }).click();
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', new RegExp('/Opportunity/' + dealId + '/view$'));

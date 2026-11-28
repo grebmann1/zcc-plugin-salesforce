@@ -9,7 +9,7 @@ project. A project without a selection inherits the shared default.
 
 ## Sales and Support view profiles
 
-On hosts with View Profiles, select **Sales** or **Support** beside the title bar and choose a connected Salesforce org. Sales opens on Today with an account tree and a filterable opportunity pipeline. Support opens on My queue and includes case queues, escalations, and published Knowledge articles when available. Open a record to pin it, prepare a meeting, or draft a customer reply in a scoped Zana thread.
+On hosts with View Profiles, select **Sales** or **Support** beside the title bar and choose a connected Salesforce org. Sales opens on Today with the connected user’s accounts and open opportunities. Use **All visible records** to include shared records in the account tree, pipeline, and account list. The profile remembers this choice. Support opens on My queue and includes case queues, escalations, and published Knowledge articles when available. Open a record to pin it, prepare a meeting, or draft a customer reply in a scoped Zana thread.
 
 **Customize profile** lets you bind the connection, choose a home or filtered view, order the sidebar, and show the record context. Duplicates can have their own connection. Profile browsing uses bounded reads and leaves the project's Salesforce CLI target intact.
 

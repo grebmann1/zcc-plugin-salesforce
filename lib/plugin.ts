@@ -76,7 +76,7 @@ import type { LabEngine } from './agentforce-lab-contract.js';
 import type { AgentforceTransport } from './agentforce-transport.js';
 import { formatDoctor } from './doctor.js';
 import { createSalesforceSdk } from './sdk.js';
-import { profileRecordProvider } from './profile-record-context.js';
+import { profileRecordProvider, resolveProfilePin } from './profile-record-context.js';
 import { registerSupportView } from './support-view.js';
 import { registerSalesView } from './sales-view.js';
 import { WorkbenchService } from './workbench-service.js';
@@ -306,6 +306,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   const salesRecord = registerSalesView(registerRpc, sdk, deps.now);
   const supportCase = registerSupportView(registerRpc, sdk);
   zcc.ui.registerMentionProvider(profileRecordProvider(salesRecord, supportCase));
+  registerRpc('resolvePin', input => resolveProfilePin(sdk, input));
   const explorer = new SoqlExplorer(sdk, {
     get: <T>(key: string) => zcc.storage.kv.get<T>(contexts.key(key)),
     set: (key, value) => zcc.storage.kv.set(contexts.key(key), value)

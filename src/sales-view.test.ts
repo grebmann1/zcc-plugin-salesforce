@@ -57,7 +57,19 @@ describe('Sales records RPC', () => {
       },
     });
     expect(query).toHaveBeenNthCalledWith(1, expect.stringMatching(/^SELECT .* FROM Account .* LIMIT 150$/), expect.objectContaining({ alias: listed.username }));
-    expect(query).toHaveBeenNthCalledWith(2, expect.stringMatching(/FROM Opportunity WHERE IsClosed = false.*LIMIT 150$/), expect.objectContaining({ alias: listed.username }));
+    expect(query).toHaveBeenNthCalledWith(2, expect.stringMatching(/FROM Opportunity USING SCOPE mine WHERE IsClosed = false.*LIMIT 150$/), expect.objectContaining({ alias: listed.username }));
+  });
+
+  it('scopes both list queries to the selected owner before LIMIT and can include all visible records', async () => {
+    const {query, call} = setup(vi.fn<SalesforceSdk['query']>().mockResolvedValue(result([])));
+    expect(await call('sales.snapshot', {orgId})).toMatchObject({ok:true,snapshot:{accounts:[],opportunities:[]}});
+    expect(query.mock.calls[0][0]).toContain('FROM Account USING SCOPE mine ORDER BY');
+    expect(query.mock.calls[1][0]).toContain('FROM Opportunity USING SCOPE mine WHERE');
+    await call('sales.snapshot', {orgId,scope:'all'});
+    expect(query.mock.calls[2][0]).toContain('FROM Account ORDER BY');
+    expect(query.mock.calls[3][0]).toContain('FROM Opportunity WHERE');
+    expect(await call('sales.snapshot', {orgId,scope:'other'})).toMatchObject({ok:false});
+    expect(query).toHaveBeenCalledTimes(4);
   });
 
   it('reads pinned subjects outside the initial list using their validated IDs', async () => {

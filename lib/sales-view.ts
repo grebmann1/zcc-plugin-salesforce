@@ -6,8 +6,6 @@ export { isSalesId } from './profile-records.js';
 const LIMIT = 150;
 const ACCOUNT_FIELDS = 'Id, Name, Industry, Type';
 const OPPORTUNITY_FIELDS = 'Id, Name, AccountId, Account.Name, StageName, Amount, FORMAT(Amount) displayAmount, CloseDate, NextStep, Probability, LastActivityDate, Owner.Name';
-const accountQuery = `SELECT ${ACCOUNT_FIELDS} FROM Account ORDER BY Name, Id LIMIT ${LIMIT}`;
-const opportunityQuery = `SELECT ${OPPORTUNITY_FIELDS} FROM Opportunity WHERE IsClosed = false ORDER BY CloseDate ASC NULLS LAST, Id LIMIT ${LIMIT}`;
 
 export type SalesAccount = { id: string; name: string; industry: string; type: string };
 export type SalesOpportunity = {
@@ -55,6 +53,13 @@ export function registerSalesView(
           (record.object !== 'Account' && record.object !== 'Opportunity'))) {
         return { ok: false, error: 'Invalid Salesforce record.' };
       }
+      if (args.scope !== undefined && args.scope !== 'mine' && args.scope !== 'all') {
+        return { ok: false, error: 'Choose a Sales record scope.' };
+      }
+      // Salesforce evaluates this against the verified credential before sorting and limiting.
+      const scope = args.scope === 'all' ? '' : ' USING SCOPE mine';
+      const accountQuery = `SELECT ${ACCOUNT_FIELDS} FROM Account${scope} ORDER BY Name, Id LIMIT ${LIMIT}`;
+      const opportunityQuery = `SELECT ${OPPORTUNITY_FIELDS} FROM Opportunity${scope} WHERE IsClosed = false ORDER BY CloseDate ASC NULLS LAST, Id LIMIT ${LIMIT}`;
       const accountDetail = record.object === 'Account';
       const opportunityDetail = record.object === 'Opportunity';
       const [accounts, opportunities] = await Promise.all([

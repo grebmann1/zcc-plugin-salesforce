@@ -12,6 +12,7 @@ import {
 } from './sales-mode-model.js';
 import { useSalesModeData } from './sales-mode-data.js';
 import { type ProfilePageProps as PageProps, type PageContextNavigation, useRecordContext, selectedConnection } from './profile-data.js';
+import { useSalesRecordScope } from './sales-record-scope.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
 
 const orgPreference = 'salesforce:sales-mode:org';
@@ -75,12 +76,19 @@ function accountOpportunities(rows: readonly SalesOpportunity[]) {
 
 export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile }: PageProps & { openPage: NavigatePage }) {
   const route = salesRoute(subPath);
-  const { snapshot } = useSalesModeData(pluginId, route.orgId ?? viewProfile?.connectionId);
+  const [scope] = useSalesRecordScope(viewProfile?.id);
+  const { snapshot } = useSalesModeData(pluginId, route.orgId ?? viewProfile?.connectionId, scope);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const byAccount = useMemo(() => accountOpportunities(snapshot?.opportunities ?? NO_RECORDS), [snapshot]);
   const term = query.trim().toLowerCase();
-  const entries = (snapshot?.accounts ?? []).flatMap(account => {
+  const parents = new Map((snapshot?.accounts ?? []).map(account => [account.id, account.name]));
+  // A rep can own a deal on an account managed by a teammate.
+  for (const deal of snapshot?.opportunities ?? []) {
+    if (deal.accountId && deal.accountName && !parents.has(deal.accountId)) parents.set(deal.accountId, deal.accountName);
+  }
+  const entries = [...parents].flatMap(([id, name]) => {
+    const account = { id, name };
     const matches = account.name.toLowerCase().includes(term);
     const opportunities = (byAccount.get(account.id) ?? []).filter(deal => matches || deal.name.toLowerCase().includes(term));
     return matches || opportunities.length ? [{ account, opportunities }] : [];
@@ -102,7 +110,7 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
       </button>
     )}
     {!!snapshot && <div className="sf-sales-tree">
-      <h2>Accounts</h2>
+      <h2>{scope === 'mine' ? 'My accounts and opportunities' : 'Accounts and opportunities'}</h2>
       <label className="sf-sales-search"><Search size={14} aria-hidden="true" />
         <input aria-label="Find account or opportunity" placeholder="Find account or opportunity" value={query} onChange={event => setQuery(event.target.value)} />
       </label>
@@ -130,7 +138,7 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
           </div>}
         </div>;
       })}
-      {!entries.length && <p className="sf-sales-muted">No accounts match.</p>}
+      {!entries.length && <p className="sf-sales-muted">{term ? 'No accounts match.' : 'No accounts or opportunities in this scope.'}</p>}
     </div>}
   </div>;
 }
@@ -138,7 +146,8 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
 export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
   const navigate = useZccNavigate() as SalesNavigate;
   const route = salesRoute(subPath);
-  const { orgs, snapshot, busy, error, refresh } = useSalesModeData(pluginId, route.orgId ?? viewProfile?.connectionId, route.record);
+  const [scope, setScope] = useSalesRecordScope(viewProfile?.id);
+  const { orgs, snapshot, busy, error, refresh } = useSalesModeData(pluginId, route.orgId ?? viewProfile?.connectionId, scope, route.record);
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
@@ -267,10 +276,11 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
         <div className="sf-sales-toolbar"><label className="sf-sales-search"><Search size={15} />
           <input aria-label="Search accounts" placeholder="Search accounts" value={search} onChange={event => setSearch(event.target.value)} />
         </label></div>
+        <p className="sf-sales-count">{rows.length} {rows.length === 1 ? 'account' : 'accounts'}</p>
         {rows.map(entry => <button type="button" className="sf-sales-row" key={entry.id} onClick={() => openPage(salesRecordPath('Account', connectionOf(data.org), entry.id))}>
           <Building2 size={15} /><span>{entry.name}</span><small>{related.get(entry.id)?.length ?? 0} open</small><ChevronRight size={14} />
         </button>)}
-        {!rows.length && <p className="sf-sales-empty">No accounts match.</p>}
+        {!rows.length && <p className="sf-sales-empty">{search ? 'No accounts match.' : scope === 'mine' ? 'You own no accounts in this org.' : 'No visible accounts in this org.'}</p>}
       </section>;
     }
     if (route.page === 'pipeline') {
@@ -325,7 +335,10 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
       {snapshot && item && record && key ? recordView(snapshot, item, key, record.object) : <>
         <Heading title={title} icon={<Icon size={21} />} tone={route.page === 'pipeline' ? 'violet' : route.page === 'accounts' ? 'teal' : 'blue'}
           caption={snapshot ? `Salesforce · Read ${new Date(snapshot.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Salesforce'}
-          actions={<><Cloud size={15} aria-hidden="true" /> {selectOrg}{refreshButton}</>} />
+          actions={<><select aria-label="Sales record scope" value={scope}
+            onChange={event => setScope(event.target.value === 'all' ? 'all' : 'mine')}>
+            <option value="mine">My records</option><option value="all">All visible records</option>
+          </select><Cloud size={15} aria-hidden="true" /> {selectOrg}{refreshButton}</>} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
           : <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
       </>}
