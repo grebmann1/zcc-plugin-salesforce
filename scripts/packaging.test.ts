@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -24,6 +24,23 @@ describe('standalone release', () => {
     expect(code).toContain('__ZCC_HOST_REACT__'); expect(code).toContain('__ZCC_HOST_REACT_DOM__'); expect(code).toContain('__ZCC_HOST_REACT_DOM_CLIENT__');
     expect(code).not.toMatch(/from\s*["']react/);
     expect(JSON.parse(await readFile(join(root, 'app.meta.json'), 'utf8'))).toMatchObject({ pluginId: 'salesforce', pluginVersion: '0.1.0', sdkMajor: 1, builtWith: { zccVersion: '2.5.1' } });
+  });
+  it('preserves static JSX children when compiled plugin views render with the host React', async () => {
+    const { root } = await fixture();
+    await writeFile(join(root, 'app.tsx'), `export default () => <main><h1>Cases</h1><ul>{['First','Second'].map(label => <li key={label}>{label}</li>)}</ul></main>;`);
+    await buildPluginApp(root, '2.5.1');
+    const React = await import('react');
+    const { renderToString } = await import('react-dom/server');
+    vi.stubGlobal('__ZCC_HOST_REACT__', React);
+    const warnings = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { default: View } = await import(join(root, 'app.js'));
+      expect(renderToString(React.createElement(View))).toContain('<li>Second</li>');
+      expect(warnings.mock.calls.filter(args => args.join(' ').includes('unique "key" prop'))).toEqual([]);
+    } finally {
+      warnings.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
   it('bundles server dependencies and writes compatible artifact metadata', async () => {
     const { root } = await fixture();

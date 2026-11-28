@@ -7,6 +7,12 @@ Install once and reuse the Salesforce CLI connection. Each project can select it
 own target org; native side panels can pin a separate target without changing that
 project. A project without a selection inherits the shared default.
 
+## Sales and Support view profiles
+
+On hosts with View Profiles, select **Sales** or **Support** beside the title bar and choose a connected Salesforce org. Sales opens on Today with an account tree and a filterable opportunity pipeline. Support opens on My queue and includes case queues, escalations, and published Knowledge articles when available. Open a record to pin it, prepare a meeting, or draft a customer reply in a scoped Zana thread.
+
+**Customize profile** lets you bind the connection, choose a home or filtered view, order the sidebar, and show the record context. Duplicates can have their own connection. Profile browsing uses bounded reads and leaves the project's Salesforce CLI target intact.
+
 ## Development and releases
 
 Node.js 22 or later is required. This repository builds without the Zana source checkout:

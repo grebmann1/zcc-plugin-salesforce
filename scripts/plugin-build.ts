@@ -48,8 +48,15 @@ export const Fragment = React.Fragment;
 export function jsx(type, props, key) {
   return React.createElement(type, key === undefined ? props : { ...props, key });
 }
-export const jsxs = jsx;
-export const jsxDEV = jsx;
+// Variadic children tell React that these are static JSX siblings. A mapped
+// child array remains a single dynamic child and keeps its normal key checks.
+export function jsxs(type, props, key) {
+  const { children, ...rest } = props;
+  return React.createElement(type, key === undefined ? rest : { ...rest, key }, ...children);
+}
+export function jsxDEV(type, props, key, isStaticChildren) {
+  return isStaticChildren ? jsxs(type, props, key) : jsx(type, props, key);
+}
 `;
   const reactDomShim = `const ReactDOM = globalThis.__ZCC_HOST_REACT_DOM__;
 if (ReactDOM == null) {

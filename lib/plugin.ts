@@ -76,6 +76,9 @@ import type { LabEngine } from './agentforce-lab-contract.js';
 import type { AgentforceTransport } from './agentforce-transport.js';
 import { formatDoctor } from './doctor.js';
 import { createSalesforceSdk } from './sdk.js';
+import { profileRecordProvider } from './profile-record-context.js';
+import { registerSupportView } from './support-view.js';
+import { registerSalesView } from './sales-view.js';
 import { WorkbenchService } from './workbench-service.js';
 import { ProjectContexts, ProjectContextError } from './project-context.js';
 import type { ExecSfOptions, SalesforceSdk } from './sdk-contract.js';
@@ -300,6 +303,9 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     toolReadResult: (runId: string, ctx: SalesforceToolCallContext, selection?: { pointer?: string; offset?: number; limit?: number }) => contexts.run({ projectId: ctx.projectId }, () => toolkit.read(runId, ctx, selection))
   });
   registerRpc('toolkit.run', args => runToolkit(args, { projectId: contexts.current()?.projectId ?? '', threadId: rpcString(args, 'threadId') }));
+  const salesRecord = registerSalesView(registerRpc, sdk, deps.now);
+  const supportCase = registerSupportView(registerRpc, sdk);
+  zcc.ui.registerMentionProvider(profileRecordProvider(salesRecord, supportCase));
   const explorer = new SoqlExplorer(sdk, {
     get: <T>(key: string) => zcc.storage.kv.get<T>(contexts.key(key)),
     set: (key, value) => zcc.storage.kv.set(contexts.key(key), value)

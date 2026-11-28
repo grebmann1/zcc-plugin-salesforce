@@ -8,6 +8,11 @@ import { CreateSalesforceProjectDialog } from './src/app/CreateSalesforceProject
 import { GuardrailReview } from './src/app/GuardrailReview.js';
 import { OrgPicker } from './src/app/OrgPicker.js';
 import { SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
+import { SupportWorkMode, SupportWorkModeSidebar } from './src/app/SupportWorkMode.js';
+import { salesDestinationPath } from './src/app/sales-mode-model.js';
+import { supportDestinationPath } from './src/app/support-mode-model.js';
+import { listProfileConnections } from './src/app/profile-data.js';
+import { SalesWorkMode, SalesWorkModeSidebar } from './src/app/SalesWorkMode.js';
 import { SalesforceProjectTab } from './src/app/SalesforceProjectTab.js';
 import { SalesforceStudioDetachedCard } from './src/app/SalesforceStudioDetachedCard.js';
 import { openAgentforcePreview } from './src/app/agentforce-panel-params.js';
@@ -118,6 +123,39 @@ export default definePluginApp((app) => {
     placement: 'sidebar',
     component: SalesforceOrgsPanel
   });
+  // Extra registration metadata is consumed by hosts that support work modes.
+  const sales = {
+    id: 'sales',
+    title: 'Sales',
+    icon: 'BriefcaseBusiness',
+    placement: 'unlisted' as const,
+    component: SalesWorkMode,
+    experimental_workMode: {
+      sidebar: SalesWorkModeSidebar, listConnections: listProfileConnections, destinationPath: salesDestinationPath,
+      destinations: [
+        { id: 'today', label: 'Today', icon: 'LayoutDashboard' },
+        { id: 'pipeline', label: 'Pipeline', icon: 'BriefcaseBusiness' },
+        { id: 'accounts', label: 'Accounts', icon: 'Building2' },
+        { id: 'missing-next-step', label: 'Missing next step', icon: 'CircleAlert', visible: false },
+        { id: 'past-close', label: 'Past close date', icon: 'CalendarDays', visible: false },
+      ],
+    }
+  };
+  app.slots.navPanel(sales);
+  const support = {
+    id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' as const, component: SupportWorkMode,
+    experimental_workMode: {
+      sidebar: SupportWorkModeSidebar, listConnections: listProfileConnections, destinationPath: supportDestinationPath,
+      destinations: [
+        { id: 'queue', label: 'My queue', icon: 'Headset' },
+        { id: 'escalations', label: 'Escalations', icon: 'CircleAlert' },
+        { id: 'knowledge', label: 'Knowledge', icon: 'BookOpen' },
+        { id: 'all-open', label: 'All open cases', icon: 'Layers', visible: false },
+        { id: 'queued', label: 'Queue-owned cases', icon: 'Users', visible: false },
+      ],
+    },
+  };
+  app.slots.navPanel(support);
   app.slots.sidebarFooterAction({
     id: 'orgs',
     title: 'Salesforce',
