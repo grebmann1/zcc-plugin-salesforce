@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync, cpSync, readdirSync, realpathSync } from 'node:fs';
 import { join, delimiter, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { selectPicklistValue } from './fixtures/picklist.js';
 import { test as base, expect } from './fixtures/app.js';
 import { AGENT_SCRIPT_EXAMPLES } from '../plugins/salesforce/lib/agent-script-model.js';
 
@@ -69,17 +70,17 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   await win.getByRole('region', { name: 'Installed plugin' }).getByRole('link', { name: 'Settings →' }).click();
   await expect(win).toHaveURL(/\/settings\/plugins\/salesforce$/);
   await win.getByRole('button', { name: 'Configuration', exact: true }).click();
-  const selector = win.getByLabel('Agent tool provider', { exact:true }); await expect(selector).toBeVisible();
+  const selector = win.getByRole('button', { name:'Agent tool provider', exact:true }); await expect(selector).toBeVisible();
   const probeCount = () => readFileSync(join(home,'sf-toolkit-trace.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line)).filter(r=>r.args[0]==='plugins').length;
   const before = probeCount(); writeFileSync(join(home,'sf-mode'),'timeout');
   const active = invoke('code_analyzer',{ action:'doctor' });
   await expect.poll(probeCount).toBeGreaterThan(before);
-  await selector.selectOption('builtin'); expect(await active).toMatchObject({ code:'interrupted' });
+  await selectPicklistValue(selector, 'builtin'); expect(await active).toMatchObject({ code:'interrupted' });
   writeFileSync(join(home,'sf-mode'),'success');
   await expect.poll(()=>win.evaluate(()=>window.cc.pluginApps.getSettings('salesforce'))).toMatchObject({ values:{ toolProvider:'builtin' } });
   expect(await invoke('sf_flow',{ action:'quality.rules' })).toMatchObject({ code:'provider_disabled' });
-  await selector.selectOption('toolkit'); expect(await invoke('sf_flow',{ action:'quality.rules' })).toMatchObject({ ok:true });
-  await selector.selectOption('both');
+  await selectPicklistValue(selector, 'toolkit'); expect(await invoke('sf_flow',{ action:'quality.rules' })).toMatchObject({ ok:true });
+  await selectPicklistValue(selector, 'both');
   expect(await win.evaluate(()=>window.cc.pluginApps.reload('salesforce'))).toMatchObject({ ok:true });
   await expect.poll(()=>invoke('sf_flow',{ action:'quality.rules' })).toMatchObject({ ok:true });
   expect(await win.evaluate(({ projectId,runId })=>window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ projectId,action:'result.read',runId }),{ projectId,runId:flow.execution.runId })).toMatchObject({ code:'scope_mismatch' });

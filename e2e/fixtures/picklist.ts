@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test';
 
 /** Select through the actual themed menu rather than the removed OS control. */
 export async function selectPicklistValue(trigger: Locator, choice: string | { label: string }) {
+  trigger = trigger.and(trigger.page().getByRole('button'));
   await trigger.click();
   const menuId = await trigger.getAttribute('aria-controls');
   const menu = trigger.page().getByRole('listbox', { name: (await trigger.getAttribute('aria-label'))!, exact: true });
@@ -18,6 +19,7 @@ export async function selectPicklistValue(trigger: Locator, choice: string | { l
 }
 
 export async function readPicklistValue(trigger: Locator): Promise<string> {
+  trigger = trigger.and(trigger.page().getByRole('button'));
   await trigger.click();
   const menuId = (await trigger.getAttribute('aria-controls'))!;
   const menu = trigger.page().getByRole('listbox', { name: (await trigger.getAttribute('aria-label'))!, exact: true });

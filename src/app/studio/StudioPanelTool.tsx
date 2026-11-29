@@ -14,7 +14,7 @@ const HOST_STYLES = `${STUDIO_TOKENS}
 `;
 
 /** The host side-panel tab for one Studio tool; Studio renders the content (studio-tool-bridge). */
-export function StudioPanelTool({ tool, title, projectId, tabId, studioId, surface }: { tool: PanelTool; title: string; projectId?: string; tabId?: string; studioId?: string; surface?: PluginThreadPanelProps['surface'] }) {
+export function StudioPanelTool({ tool, title, projectId, tabId, studioId, surface, active = true }: { tool: PanelTool; title: string; projectId?: string; tabId?: string; studioId?: string; active?: boolean; surface?: PluginThreadPanelProps['surface'] }) {
   const context = useZccContext();
   const hubProject = useHubStudioProject();
   const toolProject = projectId ?? context.projectId ?? (surface === 'plugin-page' && context.surface !== 'plugin-view' ? hubProject : undefined);
@@ -25,8 +25,8 @@ export function StudioPanelTool({ tool, title, projectId, tabId, studioId, surfa
   const slot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const container = slot.current;
-    return container ? attachStudioTool(key, tool, container, tabId) : undefined;
-  }, [key, tool, tabId]);
+    return active && container ? attachStudioTool(key, tool, container, tabId) : undefined;
+  }, [active, key, tool, tabId]);
   return <div className="sf-as sf-panel-tool-host" data-testid={`studio-panel-tool-${tool}`}>
     <style>{HOST_STYLES}</style>
     {!mounted && <EmptyState art="code" title={`${title} needs Agent Script Studio`}>Open Agentforce in this Salesforce tab to use {title} here.</EmptyState>}
@@ -36,10 +36,11 @@ export function StudioPanelTool({ tool, title, projectId, tabId, studioId, surfa
 
 /** The thread-panel action component for `tool`. */
 export function studioPanelTool(tool: PanelTool, title: string): ComponentType<PluginThreadPanelProps> {
-  const Tool = (props: PluginThreadPanelProps) => {
+  // Older SDK snapshots predate the optional active flag on retained host tabs.
+  const Tool = (props: PluginThreadPanelProps & { active?: boolean }) => {
     if (props.surface !== 'plugin-page' && isBuilderTool(tool)) return <ThreadBuilderTool {...props} tool={tool} />;
     const studioId = props.params && typeof props.params === 'object' && !Array.isArray(props.params) && typeof props.params.studioId === 'string' ? props.params.studioId : undefined;
-    return <StudioPanelTool tool={tool} title={title} projectId={props.projectId} tabId={props.tabId} studioId={studioId} surface={props.surface} />;
+    return <StudioPanelTool tool={tool} title={title} active={props.active} projectId={props.projectId} tabId={props.tabId} studioId={studioId} surface={props.surface} />;
   };
   Tool.displayName = `StudioPanelTool(${tool})`;
   return Tool;
