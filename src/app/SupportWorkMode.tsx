@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, CircleAlert, Cloud, ExternalLink, Headset, Inbox, Layers, Pin,
+  ArrowLeft, BookOpen, CircleAlert, ExternalLink, Headset, Inbox, Layers, Pin,
   Plus, RefreshCw, Search, SquarePen, Users,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
+import { SalesforcePicklist } from './components/SalesforcePicklist.js';
+import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { RecordBotActions } from './RecordBotActions.js';
 import { connectionOf } from '../../lib/profile-records.js';
 import type { CaseDetail, CaseList, KnowledgeList, QueueList } from '../../lib/support-view.js';
 import type { SalesOrg } from '../../lib/sales-view.js';
-import { type PageContextNavigation, profileDestinationPath, selectedConnection, useProfileRpc, useRecordContext, type ProfilePageProps, type ProfileSidebarProps } from './profile-data.js';
+import { type PageContextNavigation, profileDestinationPath, useProfileRpc, useRecordContext, type ProfilePageProps, type ProfileSidebarProps } from './profile-data.js';
 import { recordDraftPrompt } from './sales-mode-model.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
 import { casePath, queuePath, supportDestinationPath, supportRoute } from './support-mode-model.js';
@@ -128,13 +130,12 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
       <header className="sf-sales-heading">
         <span className="sf-sales-icon" data-tone="teal"><Icon size={21} /></span>
         <div className="sf-sales-heading-copy"><h1>{route.recordId ? 'Case' : title}</h1><p>Salesforce Support</p></div>
-        <div className="sf-sales-actions"><Cloud size={15} aria-hidden="true" />
-          <select aria-label="Salesforce org" value={selectedConnection(orgs.value, orgId)} onChange={event => {
-            const id = event.target.value || undefined;
+        <div className="sf-sales-actions">
+          <ProfileOrgPicker orgs={orgs.value} connectionId={orgId} onChange={id => {
             viewProfile?.setConnection(id);
             const destination = route.filter === 'all' ? 'all-open' : route.filter === 'queued' ? 'queued' : route.page;
             openPage(supportDestinationPath(destination, id));
-          }}><option value="">Choose an org</option>{orgs.value?.map(org => <option key={org.id} value={org.id}>{org.label}</option>)}</select>
+          }} />
           <button type="button" className="sf-sales-button" disabled={resource.busy || orgs.busy} onClick={() => setVersion(value => value + 1)}><RefreshCw size={14} /> Refresh</button>
         </div>
       </header>
@@ -144,10 +145,10 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
         : <section className="sf-sales-card sf-sales-list">
           <div className="sf-sales-toolbar">
             <label className="sf-sales-search"><Search size={15} /><input aria-label={knowledge ? 'Search articles' : 'Search cases'} placeholder={knowledge ? 'Search articles' : 'Search cases'} value={search} onChange={event => setSearch(event.target.value)} /></label>
-            {route.page === 'queue' && <select aria-label="Case queue" value={route.filter} onChange={event => openPage(queuePath(orgId, event.target.value))}>
-              <option value="mine">Assigned to me</option><option value="all">All open cases</option><option value="queued">Queue-owned cases</option>
-              {groups.value?.queues.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </select>}
+            {route.page === 'queue' && <SalesforcePicklist ariaLabel="Case queue" value={route.filter} searchPlaceholder="Search queues…"
+              options={[{ value: 'mine', label: 'Assigned to me' }, { value: 'all', label: 'All open cases' }, { value: 'queued', label: 'Queue-owned cases' },
+                ...(groups.value?.queues ?? []).map(group => ({ value: group.id, label: group.name }))]}
+              onChange={value => openPage(queuePath(orgId, value))} />}
           </div>
           {articles.value && <Knowledge data={articles.value} term={term} />}
           {cases.value && <>

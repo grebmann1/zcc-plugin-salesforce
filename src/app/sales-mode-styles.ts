@@ -63,7 +63,8 @@ export const SALES_MODE_STYLES = `
 .sf-sales-icon[data-tone="violet"] { background: #754dae; }
 .sf-sales-icon[data-tone="teal"] { background: #277982; }
 .sf-sales-actions, .sf-sales-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.sf-sales-actions select, .sf-sales-toolbar select, .sf-sales-button {
+.sf-sales-mode .sf-picklist { width: auto; max-width: min(100%, 24rem); }
+.sf-sales-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;

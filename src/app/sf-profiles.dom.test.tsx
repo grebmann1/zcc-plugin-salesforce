@@ -1,8 +1,10 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { choosePicklistValue } from '../test/picklist.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './SalesWorkMode.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './SupportWorkMode.js';
+import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { listProfileConnections } from './profile-data.js';
 import { supportDestinationPath, supportRoute } from './support-mode-model.js';
 import { salesDestinationPath, salesRoute, salesRouteDestination } from './sales-mode-model.js';
@@ -39,15 +41,34 @@ beforeEach(() => {
 afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
 
 describe('Salesforce profile surfaces', () => {
+  it('filters orgs by keyboard and switches between connections to the same org', () => {
+    const west = { id: org.id + '.west', label: 'West sales' };
+    const east = { id: org.id + '.east', label: 'East service' };
+    const change = vi.fn();
+    const ui = render(<ProfileOrgPicker orgs={[west, east]} connectionId={west.id} onChange={change} />);
+    const trigger = screen.getByRole('button', { name: 'Salesforce org' });
+    expect(trigger.textContent).toContain(west.label);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const search = screen.getByRole('textbox', { name: 'Search orgs…' });
+    fireEvent.change(search, { target: { value: 'service' } });
+    expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual([east.label]);
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(change).toHaveBeenCalledWith(east.id);
+    ui.rerender(<ProfileOrgPicker orgs={[west, east]} connectionId={east.id} onChange={change} />);
+    expect(trigger.textContent).toContain(east.label);
+    choosePicklistValue(trigger, '');
+    expect(change).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('opens real case rows, switches queues, searches customer/number and refreshes', async () => {
     render(<SupportWorkMode {...props} subPath={'queue~'+org.id}/>);
     fireEvent.click(await screen.findByRole('button', { name: 'Router offline' }));
     go('support','case~'+org.id+'~'+issue.id);
-    fireEvent.change(screen.getByLabelText('Case queue'),{target:{value:group.id}});
+    choosePicklistValue(screen.getByRole('button', { name: 'Case queue' }), group.id);
     go('support','queue~'+org.id+'~'+group.id);
     fireEvent.change(screen.getByLabelText('Search cases'),{target:{value:'missing'}});
     expect(screen.getByText('No cases match your search.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Salesforce org'),{target:{value:''}});
+    choosePicklistValue(screen.getByRole('button', { name: 'Salesforce org' }), '');
     expect(viewProfile.setConnection).toHaveBeenCalledWith(undefined);
     click('Refresh');
     await waitFor(()=>expect(rpc.mock.calls.filter(call=>call[1]==='support.cases')).toHaveLength(2));
@@ -94,8 +115,8 @@ describe('Salesforce profile surfaces', () => {
     fireEvent.change(screen.getByLabelText('Search pipeline'),{target:{value:'none'}});
     expect(screen.getByText('No opportunities match this view.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Search pipeline'),{target:{value:'redwood'}});
-    fireEvent.change(screen.getByLabelText('Opportunity stage'),{target:{value:'Proposal'}});
-    fireEvent.change(screen.getByLabelText('Pipeline filter'),{target:{value:'overdue'}});
+    choosePicklistValue(screen.getByRole('button', { name: 'Opportunity stage' }), 'Proposal');
+    choosePicklistValue(screen.getByRole('button', { name: 'Pipeline filter' }), 'overdue');
     go('sales','pipeline~'+org.id+'~overdue');
     ui.rerender(<SalesWorkMode {...props} subPath={'accounts~'+org.id}/>);
     await screen.findByLabelText('Search accounts'); click(/Redwood/); go('sales','account~'+org.id+'~'+account.id);
@@ -156,7 +177,7 @@ describe('Salesforce profile surfaces', () => {
     const ui=render(view('sales'));
     expect(await screen.findByText('You own no accounts in this org.')).toBeTruthy();
     expect(screen.getByText('No accounts or opportunities in this scope.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Sales record scope'),{target:{value:'all'}});
+    choosePicklistValue(screen.getByRole('button', { name: 'Sales record scope' }), 'all');
     await screen.findByRole('button',{name:'Redwood'});
     expect(screen.getByText('Accounts and opportunities')).toBeTruthy();
     expect(screen.getByRole('button',{name:/Redwood.*1 open/})).toBeTruthy();
@@ -164,29 +185,29 @@ describe('Salesforce profile surfaces', () => {
     expect(await screen.findByText('You own no accounts in this org.')).toBeTruthy();
     ui.rerender(view('sales'));
     await screen.findByRole('button',{name:'Redwood'});
-    expect((screen.getByLabelText('Sales record scope') as HTMLSelectElement).value).toBe('all');
+    expect(screen.getByRole('button', {name:'Sales record scope'}).textContent).toBe('All visible records');
   });
 
   it('keeps the scope usable when browser storage is blocked and responds to profile changes in other windows', async () => {
     localStorage.setItem('salesforce.view-profile.all-visible.v1', '{invalid');
     render(<SalesWorkMode {...props} subPath={'accounts~'+org.id}/>);
-    const input = await screen.findByLabelText('Sales record scope') as HTMLSelectElement;
-    expect(input.value).toBe('mine');
+    const input = await screen.findByRole('button', {name:'Sales record scope'});
+    expect(input.textContent).toBe('My records');
     const blocked = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     try {
-      fireEvent.change(input, {target:{value:'all'}});
+      choosePicklistValue(input, 'all');
       expect(blocked).toHaveBeenCalled();
-      expect(input.value).toBe('all');
+      expect(input.textContent).toBe('All visible records');
     } finally { blocked.mockRestore(); }
     act(() => window.dispatchEvent(new StorageEvent('storage',{key:'salesforce.view-profile.all-visible.v1'})));
-    await waitFor(() => expect((screen.getByLabelText('Sales record scope') as HTMLSelectElement).value).toBe('mine'));
+    await waitFor(() => expect(screen.getByRole('button', {name:'Sales record scope'}).textContent).toBe('My records'));
     await screen.findByLabelText('Search accounts');
   });
 
   it('retains a filtered Sales home through local connection selection and refreshes the same org',async () => {
     const ui=render(<SalesWorkMode {...props} subPath="missing-next-step" viewProfile={{...viewProfile,connectionId:undefined}}/>);
     await screen.findByText('Choose a connected Salesforce org.');
-    fireEvent.change(screen.getByLabelText('Salesforce org'),{target:{value:org.id}});
+    choosePicklistValue(screen.getByRole('button', { name: 'Salesforce org' }), org.id);
     expect(viewProfile.setConnection).toHaveBeenCalledWith(org.id);
     go('sales','pipeline~'+org.id+'~missing');
     ui.rerender(<SalesWorkMode {...props} subPath={'pipeline~'+org.id+'~missing'}/>);

@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronRight,
-  CircleAlert, Cloud, ExternalLink, LayoutDashboard, Pin, Plus, RefreshCw, Search, SquarePen,
+  CircleAlert, ExternalLink, LayoutDashboard, Pin, Plus, RefreshCw, Search, SquarePen,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
 import { connectionOf, sameSalesId } from '../../lib/profile-records.js';
 import type { SalesAccount, SalesOpportunity, SalesSnapshot } from '../../lib/sales-view.js';
 import {
   SALES_PAGE_ID, isPastClose, recordDraftPrompt, salesOpportunityFilter, salesPagePath, salesRecordPath,
-  salesRoute, salesRouteDestination, type SalesPage, type SalesRoute,
+  salesRoute, salesRouteDestination, type SalesPage,
 } from './sales-mode-model.js';
 import { useSalesModeData } from './sales-mode-data.js';
-import { type ProfilePageProps as PageProps, type PageContextNavigation, useRecordContext, selectedConnection } from './profile-data.js';
+import { type ProfilePageProps as PageProps, type PageContextNavigation, useRecordContext } from './profile-data.js';
+import { SalesforcePicklist } from './components/SalesforcePicklist.js';
+import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { RecordBotActions } from './RecordBotActions.js';
 import { useSalesRecordScope } from './sales-record-scope.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
@@ -187,14 +189,10 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
     }
   }
 
-  const selectOrg = <select aria-label="Salesforce org" value={selectedConnection(orgs, route.orgId ?? viewProfile?.connectionId)} onChange={event => {
-    const id = event.target.value || undefined;
+  const selectOrg = <ProfileOrgPicker orgs={orgs} connectionId={route.orgId ?? viewProfile?.connectionId} onChange={id => {
     viewProfile?.setConnection(id);
     openPage(salesRouteDestination(route, id));
-  }}>
-    <option value="">Choose an org</option>
-    {orgs?.map(org => <option value={org.id} key={org.id}>{org.label}</option>)}
-  </select>;
+  }} />;
   const refreshButton = <button className="sf-sales-button" type="button" disabled={busy} onClick={() => void refresh()}>
     <RefreshCw size={14} /> Refresh
   </button>;
@@ -294,10 +292,11 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
       return <section className="sf-sales-card sf-sales-list">
         <div className="sf-sales-toolbar">
           <label className="sf-sales-search"><Search size={15} /><input aria-label="Search pipeline" placeholder="Search opportunities" value={search} onChange={event => setSearch(event.target.value)} /></label>
-          <select aria-label="Opportunity stage" value={stage} onChange={event => setStage(event.target.value)}><option value="">All stages</option>{stages.map(value => <option key={value}>{value}</option>)}</select>
-          <select aria-label="Pipeline filter" value={route.filter ?? ''} onChange={event => openPage(salesPagePath('pipeline', connectionOf(data.org), event.target.value as SalesRoute['filter']))}>
-            <option value="">All open</option><option value="missing">Missing next step</option><option value="overdue">Past close date</option>
-          </select>
+          <SalesforcePicklist ariaLabel="Opportunity stage" value={stage} onChange={setStage} searchPlaceholder="Search stages…"
+            options={[{ value: '', label: 'All stages' }, ...stages.map(value => ({ value, label: value }))]} />
+          <SalesforcePicklist ariaLabel="Pipeline filter" value={route.filter ?? ''} searchable={false}
+            options={[{ value: '', label: 'All open' }, { value: 'missing', label: 'Missing next step' }, { value: 'overdue', label: 'Past close date' }]}
+            onChange={filter => openPage(salesPagePath('pipeline', connectionOf(data.org), filter || undefined))} />
         </div>
         <p className="sf-sales-count">{rows.length} of {data.opportunities.length} opportunities</p>
         <OpportunityTable rows={rows} open={openDeal} today={today} />
@@ -340,10 +339,9 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
       {snapshot && item && record && key ? recordView(snapshot, item, key, record.object) : <>
         <Heading title={title} icon={<Icon size={21} />} tone={route.page === 'pipeline' ? 'violet' : route.page === 'accounts' ? 'teal' : 'blue'}
           caption={snapshot ? `Salesforce · Read ${new Date(snapshot.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Salesforce'}
-          actions={<><select aria-label="Sales record scope" value={scope}
-            onChange={event => setScope(event.target.value === 'all' ? 'all' : 'mine')}>
-            <option value="mine">My records</option><option value="all">All visible records</option>
-          </select><Cloud size={15} aria-hidden="true" /> {selectOrg}{refreshButton}</>} />
+          actions={<><SalesforcePicklist ariaLabel="Sales record scope" value={scope} onChange={setScope} searchable={false}
+            options={[{ value: 'mine', label: 'My records' }, { value: 'all', label: 'All visible records' }]} />
+            {selectOrg}{refreshButton}</>} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
           : <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
       </>}

@@ -23,6 +23,19 @@ it('portals the menu out of its scrolling container, selects a revision and retu
   expect(screen.queryByRole('listbox')).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
+it.each(['native', 'aria'])('opens inside the owning %s modal so its focused search stays accessible', async kind => {
+  const picker = <div style={{ overflow: 'auto' }}><Harness searchable /></div>;
+  render(kind === 'native' ? <dialog open>{picker}</dialog> : <div role="dialog" aria-modal="true">{picker}</div>);
+  const modal = screen.getByRole('dialog');
+  fireEvent.keyDown(within(modal).getByRole('button'), { key: 'ArrowDown' });
+  const menu = within(modal).getByRole('listbox');
+  expect(menu.parentElement).toBe(modal);
+  const search = within(menu).getByRole('textbox');
+  await waitFor(() => expect(document.activeElement).toBe(search));
+  fireEvent.change(search, { target: { value: 'revision 2' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(within(modal).getByRole('button').textContent).toBe('Missing details · revision 2');
+});
 it('moves one row per key in a searchable menu, skipping disabled choices', async () => {
   render(<Harness searchable />);
   const trigger = screen.getByRole('button', { name: 'Shared scenario' });

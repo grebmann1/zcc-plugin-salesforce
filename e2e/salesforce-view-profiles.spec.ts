@@ -1,3 +1,4 @@
+import { selectPicklistValue } from './fixtures/picklist.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -91,11 +92,18 @@ test('salesforce view profiles pin deal and case identities through the packaged
     }
   });
   await switchTo('Sales');
-  await page.getByLabel('Salesforce org').selectOption({ label: 'crm-fixture' });
-  await expect(page.getByLabel('Sales record scope')).toHaveValue('mine');
-  await page.getByLabel('Sales record scope').selectOption('all');
+  const orgPicker = page.getByRole('button', { name: 'Salesforce org', exact:true });
+  await orgPicker.press('ArrowDown');
+  const search = page.getByPlaceholder('Search orgs…');
+  await search.fill('crm-fix');
+  await expect(page.getByRole('option', {name:'crm-fixture',exact:true})).toBeVisible();
+  await expect(page.getByRole('option', {name:'Choose an org',exact:true})).toHaveCount(0);
+  await search.press('Enter');
+  await expect(orgPicker).toHaveText('crm-fixture');
+  await expect(page.getByRole('button', {name:'Sales record scope'})).toHaveText('My records');
+  await selectPicklistValue(page.getByRole('button', {name:'Sales record scope'}), 'all');
   await expect(page.locator('.sf-sales-sidebar').getByRole('button', { name: 'Shared customer' })).toBeVisible();
-  await page.getByLabel('Sales record scope').selectOption('mine');
+  await selectPicklistValue(page.getByRole('button', {name:'Sales record scope'}), 'mine');
   await expect(page.locator('.sf-sales-sidebar').getByRole('button', { name: 'Shared customer' })).toHaveCount(0);
   await page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ }).click();
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
@@ -105,7 +113,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await page.getByRole('button',{name:'Prep for meeting'}).click();
   const opportunityThread = await sendRecordDraft(page, 'sales', opportunityKey, 'Redwood expansion');
   await switchTo('Support');
-  await page.getByLabel('Salesforce org').selectOption({ label: 'crm-fixture' });
+  await selectPicklistValue(page.getByRole('button', {name:'Salesforce org'}), {label:'crm-fixture'});
   await page.getByRole('button', { name: 'Router offline', exact:true }).click();
   await expect(page.getByRole('heading', { name: 'Router offline' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', new RegExp('/Case/' + caseId + '/view$'));
@@ -134,7 +142,7 @@ test('pinned bot sends a record-bound turn and reopens the same conversation', a
   await rpc('create', { templateKey:'meeting-prep', projectId:catalog.projects[0].id, providerId:'fake' });
   await page.locator('.work-mode-switch > summary').click();
   await page.getByRole('button', { name:'Sales',exact:true }).click();
-  await page.getByLabel('Salesforce org').selectOption({ label:'crm-fixture' });
+  await selectPicklistValue(page.getByRole('button', {name:'Salesforce org'}), {label:'crm-fixture'});
   await page.locator('.sf-sales-content').getByRole('button', { name:/Redwood expansion/ }).click();
   const action = page.getByRole('button',{name:'Ask Meeting Prep',exact:true});
   await action.click();

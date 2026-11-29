@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SalesforcePicklist } from '../components/SalesforcePicklist.js';
 import { callPluginRpc } from '@zana-ai/zcc-plugin-sdk/app';
 import {
   ANALYTICS_PERIODS, DEFAULT_ANALYTICS_PERIOD, ORG_ANALYTICS_RPC, mergeInventory, summarizeAnalytics,
@@ -11,8 +12,10 @@ const STYLES = `
 .sf-analytics { display:flex; flex-direction:column; gap:12px; padding:12px; font-size:12px; color:var(--sf-text); overflow:auto; min-width:0; }
 .sf-analytics h2 { margin:0; font-size:14px; }
 .sf-analytics-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-.sf-analytics select, .sf-analytics button { font:inherit; color:var(--sf-text); background:var(--sf-bg); border:1px solid var(--sf-border); border-radius:5px; padding:3px 8px; }
-.sf-analytics button:focus-visible, .sf-analytics select:focus-visible { outline:2px solid var(--sf-accent); outline-offset:1px; }
+.sf-analytics-bar label { display:inline-flex; align-items:center; gap:4px; min-width:0; }
+.sf-analytics-bar .sf-picklist { width:auto; max-width:min(50vw,24rem); }
+.sf-analytics-bar > button { font:inherit; color:var(--sf-text); background:var(--sf-bg); border:1px solid var(--sf-border); border-radius:5px; padding:3px 8px; }
+.sf-analytics-bar > button:focus-visible { outline:2px solid var(--sf-accent); outline-offset:1px; }
 .sf-analytics-chip { color:var(--sf-muted); border:1px dashed var(--sf-border); border-radius:10px; padding:1px 8px; }
 .sf-analytics-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:0; }
 .sf-analytics-kpis > div { border:1px solid var(--sf-border); border-radius:6px; padding:8px; }
@@ -97,8 +100,10 @@ export function AnalyticsView({ pluginId, projectId, visible, call = callPluginR
   return <section className="sf-analytics" aria-label="Analytics" data-testid="studio-analytics"><style>{STYLES}</style>
     <h2>Analytics</h2>
     <div className="sf-analytics-bar">
-      <label>Period <select value={period} onChange={event => setPeriod(event.target.value as AnalyticsPeriod)}>{ANALYTICS_PERIODS.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
-      <label>Agent <select value={agent} onChange={event => setAgent(event.target.value)}><option value="all">All agents</option>{agents.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      <label>Period <SalesforcePicklist ariaLabel="Period" value={period} onChange={setPeriod} searchable={false}
+        options={ANALYTICS_PERIODS.map(value => ({ value, label: value }))} /></label>
+      <label>Agent <SalesforcePicklist ariaLabel="Agent" value={agent} onChange={setAgent} searchPlaceholder="Search agents…"
+        options={[{ value: 'all', label: 'All agents' }, ...agents.map(name => ({ value: name, label: name }))]} /></label>
       <span className="sf-analytics-chip" title="Sessions are recorded per agent API name only.">Version and environment: unavailable</span>
       <button type="button" onClick={() => void load(true)}>Refresh</button>
     </div>
