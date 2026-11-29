@@ -59,6 +59,23 @@ it('filters longer lists and keeps Escape inside the picker rather than closing 
   fireEvent.keyDown(search, { key: 'Escape' });
   expect(parentEscape).not.toHaveBeenCalled(); expect(screen.queryByRole('listbox')).toBeNull();
 });
+it('uses the first Escape to close the menu and the second to dismiss its modal', async () => {
+  function Dialog() {
+    const [open, setOpen] = useState(true);
+    return open ? <div role="dialog" aria-modal="true" onKeyDown={event => {
+      if (event.key === 'Escape') setOpen(false);
+    }}><Harness searchable /></div> : null;
+  }
+  render(<Dialog />);
+  const modal = screen.getByRole('dialog');
+  const trigger = within(modal).getByRole('button');
+  fireEvent.click(trigger);
+  fireEvent.keyDown(within(modal).getByRole('textbox'), { key: 'Escape' });
+  expect(within(modal).queryByRole('listbox')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
 it('keeps validation, help text, blur tracking and the field label on the focusable trigger', () => {
   const blur = vi.fn();
   render(<><label htmlFor="boolean">Verified</label><p id="help">Use the customer verification state.</p><SalesforcePicklist id="boolean" ariaLabel="Verified value" triggerTestId="verified" triggerClassName="special" value="false" searchable={false} onChange={vi.fn()} options={[{ value: 'false', label: 'False' }]} triggerProps={{ 'aria-invalid': true, 'aria-describedby': 'help', 'data-context-name': 'verified', onBlur: blur }} /></>);
