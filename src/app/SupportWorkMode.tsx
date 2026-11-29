@@ -4,6 +4,7 @@ import {
   Plus, RefreshCw, Search, SquarePen, Users,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
+import { RecordBotActions } from './RecordBotActions.js';
 import { connectionOf } from '../../lib/profile-records.js';
 import type { CaseDetail, CaseList, KnowledgeList, QueueList } from '../../lib/support-view.js';
 import type { SalesOrg } from '../../lib/sales-view.js';
@@ -43,8 +44,8 @@ export function SupportWorkModeSidebar({ pluginId, subPath, openPage, viewProfil
   </div>;
 }
 
-function CaseRecord({ detail, navigate, openPage, showContext }: {
-  detail: CaseDetail; navigate: Navigate; openPage(path: string): void; showContext: boolean;
+function CaseRecord({ detail, navigate, openPage, showContext, viewProfile }: {
+  viewProfile?: ProfilePageProps['viewProfile']; detail: CaseDetail; navigate: Navigate; openPage(path: string): void; showContext: boolean;
 }) {
   const [notice, setNotice] = useState('');
   const { record, org } = detail;
@@ -77,6 +78,7 @@ function CaseRecord({ detail, navigate, openPage, showContext }: {
     </section>
     {notice && <p role="status">{notice}</p>}
     <section className="sf-sales-card sf-sales-section"><h2>Case description</h2><p className="sf-support-description">{detail.description || 'No description in Salesforce.'}</p></section>
+    <RecordBotActions profile={viewProfile} navigate={navigate} object="Case" recordKey={key} orgLabel={org.label} />
     <section className="sf-sales-section"><h2>Work with an agent</h2><div className="sf-sales-actions">
       <button type="button" className="sf-sales-button" onClick={() => draft('Draft a reply to the customer about this case. Leave placeholders for any missing facts.')}><SquarePen size={15} /> Draft reply</button>
       <button type="button" className="sf-sales-button" onClick={() => draft('Prepare an escalation brief for the team handling this case.')}><CircleAlert size={15} /> Prepare escalation</button>
@@ -122,7 +124,7 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
   const term = search.trim().toLowerCase();
   const visible = cases.value?.cases.filter(row => `${row.number} ${row.subject} ${row.account}`.toLowerCase().includes(term)) ?? [];
   return <div className="sf-sales-mode"><style>{SALES_MODE_STYLES}</style><div className="sf-sales-content">
-    {detail.value ? <CaseRecord key={route.recordId} detail={detail.value} navigate={navigate} openPage={openPage} showContext={viewProfile?.showContext !== false} /> : <>
+    {detail.value ? <CaseRecord key={route.recordId} detail={detail.value} viewProfile={viewProfile} navigate={navigate} openPage={openPage} showContext={viewProfile?.showContext !== false} /> : <>
       <header className="sf-sales-heading">
         <span className="sf-sales-icon" data-tone="teal"><Icon size={21} /></span>
         <div className="sf-sales-heading-copy"><h1>{route.recordId ? 'Case' : title}</h1><p>Salesforce Support</p></div>

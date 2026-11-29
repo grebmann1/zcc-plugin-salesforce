@@ -118,3 +118,41 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await switchTo('Sales');
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
 });
+
+test('pinned bot sends a record-bound turn and reopens the same conversation', async ({ app }) => {
+  test.setTimeout(150_000);
+  const page = app.window;
+  await page.setViewportSize({ width: 1480, height: 900 });
+  await page.evaluate(async () => { await window.cc.pluginApps.setEnabled('bots', true); });
+  const rpc = async (method: string, args: Record<string, unknown>) => {
+    const response = await page.request.post(new URL('/api/v1/plugin-apps/bots/rpc', page.url()).href, { data:{method,args} });
+    const result = await response.json();
+    expect(response.ok() && result.ok !== false, JSON.stringify(result)).toBe(true);
+    return result.value ?? result;
+  };
+  const catalog = await rpc('catalog', {});
+  await rpc('create', { templateKey:'meeting-prep', projectId:catalog.projects[0].id, providerId:'fake' });
+  await page.locator('.work-mode-switch > summary').click();
+  await page.getByRole('button', { name:'Sales',exact:true }).click();
+  await page.getByLabel('Salesforce org').selectOption({ label:'crm-fixture' });
+  await page.locator('.sf-sales-content').getByRole('button', { name:/Redwood expansion/ }).click();
+  const action = page.getByRole('button',{name:'Ask Meeting Prep',exact:true});
+  await action.click();
+  const form = page.getByRole('region',{name:'Record bot conversation'});
+  await expect(form.getByRole('textbox')).toHaveValue(/opportunity/);
+  await form.getByRole('button',{name:'Send message'}).click();
+  const chat = page.getByTestId('panel-agent-tab-chat');
+  await expect(chat.getByTestId('thread-assistant-text').first()).toBeVisible({timeout:45_000});
+  const roster = await (await page.request.get(new URL('/api/v1/threads', page.url()).href)).json();
+  const matches = roster.threads.filter((row:{title:string; originPluginId:string}) => row.originPluginId === 'bots' && row.title.includes('Redwood expansion'));
+  expect(matches).toHaveLength(1);
+  const context = await page.request.get(new URL('/api/v1/threads/' + matches[0].id + '/record-context', page.url()).href);
+  expect((await context.json()).page.page.mention.itemId).toContain(dealId);
+  await page.getByTestId('thread-secondary-hide').click();
+  const section = page.getByRole('region',{name:'Work with a bot'});
+  await expect(section.getByRole('heading',{name:'Record threads'})).toBeVisible();
+  await section.getByRole('button',{name:/Meeting Prep/}).last().click();
+  await expect(chat.getByTestId('thread-assistant-text').first()).toBeVisible();
+  const bots = await rpc('list',{});
+  expect(bots.find((b:{name:string})=>b.name==='Meeting Prep')?.mainThreadId).toBeUndefined();
+});

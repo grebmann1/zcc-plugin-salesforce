@@ -12,6 +12,7 @@ import {
 } from './sales-mode-model.js';
 import { useSalesModeData } from './sales-mode-data.js';
 import { type ProfilePageProps as PageProps, type PageContextNavigation, useRecordContext, selectedConnection } from './profile-data.js';
+import { RecordBotActions } from './RecordBotActions.js';
 import { useSalesRecordScope } from './sales-record-scope.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
 
@@ -115,8 +116,8 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
         <input aria-label="Find account or opportunity" placeholder="Find account or opportunity" value={query} onChange={event => setQuery(event.target.value)} />
       </label>
       {entries.slice(0, term ? 20 : 8).map(({ account, opportunities }) => {
-        const activeAccount = route.record?.object === 'Account' && route.record.id === account.id;
-        const activeDeal = route.record?.object === 'Opportunity' && opportunities.some(deal => deal.id === route.record?.id);
+        const activeAccount = route.record?.object === 'Account' && sameSalesId(route.record.id, account.id);
+        const activeDeal = route.record?.object === 'Opportunity' && opportunities.some(deal => sameSalesId(deal.id, route.record?.id));
         const open = expanded.has(account.id) || activeAccount || activeDeal || Boolean(term);
         return <div key={account.id}>
           <div className="sf-sales-tree-row">
@@ -126,15 +127,18 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
                 if (next.has(account.id)) next.delete(account.id); else next.add(account.id);
                 return next;
               })}>{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>}
-            <button type="button" className={`nav-item ${activeAccount ? 'active' : ''}`} title={account.name} onClick={() => openRecord('Account', account.id)}>
+            <button type="button" className={`nav-item ${activeAccount ? 'active' : ''}`} title={account.name} aria-current={activeAccount ? 'page' : undefined} onClick={() => openRecord('Account', account.id)}>
               <Building2 size={14} /><span className="nav-item-label">{account.name}</span>
             </button>
           </div>
           {open && opportunities.length > 0 && <div className="sf-sales-tree-deals">
-            {opportunities.map(deal => <button key={deal.id} type="button" title={deal.name}
-              className={`nav-item ${route.record?.id === deal.id ? 'active' : ''}`} onClick={() => openRecord('Opportunity', deal.id)}>
-              <BriefcaseBusiness size={12} /><span className="nav-item-label">{deal.name}</span>
-            </button>)}
+            {opportunities.map(deal => {
+              const selected = route.record?.object === 'Opportunity' && sameSalesId(route.record.id, deal.id);
+              return <button key={deal.id} type="button" title={deal.name} aria-current={selected ? 'page' : undefined}
+                className={`nav-item ${selected ? 'active' : ''}`} onClick={() => openRecord('Opportunity', deal.id)}>
+                <BriefcaseBusiness size={12} /><span className="nav-item-label">{deal.name}</span>
+              </button>;
+            })}
           </div>}
         </div>;
       })}
@@ -157,7 +161,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
   const deal = record?.object === 'Opportunity' ? snapshot?.opportunities.find(row => sameSalesId(row.id, record.id)) : undefined;
   const account = record?.object === 'Account' ? snapshot?.accounts.find(row => sameSalesId(row.id, record.id)) : undefined;
   const item = deal ?? account;
-  const key = snapshot && record && item ? salesRecordPath(record.object, connectionOf(snapshot.org), record.id) : null;
+  const key = snapshot && record && item ? salesRecordPath(record.object, connectionOf(snapshot.org), item.id) : null;
 
   useEffect(() => {
     if (!route.orgId) {
@@ -244,6 +248,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
           <h2>Open opportunities</h2>
           <OpportunityTable rows={data.opportunities.filter(row => row.accountId === account.id)} open={openDeal} today={today} />
         </section>}
+        <RecordBotActions profile={viewProfile} navigate={navigate} object={object} recordKey={recordKey} orgLabel={data.org.label} />
         <section className="sf-sales-section">
           <h2>Work with an agent</h2>
           <div className="sf-sales-actions">

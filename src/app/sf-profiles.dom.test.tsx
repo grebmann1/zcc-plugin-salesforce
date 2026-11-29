@@ -8,7 +8,7 @@ import { supportDestinationPath, supportRoute } from './support-mode-model.js';
 import { salesDestinationPath, salesRoute, salesRouteDestination } from './sales-mode-model.js';
 
 const {rpc, nav} = vi.hoisted(() => ({
-  rpc:vi.fn(), nav:{toPluginPanel:vi.fn(),setPanelScope:vi.fn(),setPageContext:vi.fn(),pinTab:vi.fn(),openPanelAgent:vi.fn(),toCompose:vi.fn()},
+  rpc:vi.fn(), nav:{toPluginPanel:vi.fn(),setPanelScope:vi.fn(),setPageContext:vi.fn(),recordConversations:vi.fn(),pinTab:vi.fn(),openPanelAgent:vi.fn(),toCompose:vi.fn()},
 }));
 vi.mock('@zana-ai/zcc-plugin-sdk/app', () => ({ callPluginRpc:rpc,useZccNavigate:()=>nav }));
 const org = {id:'00D000000000001AAA',label:'desk',origin:'https://example.test'};
@@ -23,6 +23,7 @@ const click = (name:string|RegExp, scope = screen) => fireEvent.click(scope.getB
 beforeEach(() => {
   vi.resetAllMocks();
   nav.pinTab.mockReturnValue(true);
+  nav.recordConversations.mockResolvedValue([]);
   nav.openPanelAgent.mockReturnValue(true);
   rpc.mockImplementation(async (_plugin:string,method:string) => {
     if (method === 'sales.orgs') return [org];
@@ -107,6 +108,28 @@ describe('Salesforce profile surfaces', () => {
     expect(screen.queryByLabelText('Record context')).toBeNull();
     ui.rerender(<SalesWorkMode {...props} subPath={'account~'+org.id+'~'+account.id}/>);
     await screen.findByRole('heading',{name:'Open opportunities'}); click(deal.name); go('sales',key);
+  });
+
+  it.each([
+    {kind:'account', row:account, length:15}, {kind:'account', row:account, length:18},
+    {kind:'opportunity', row:deal, length:15}, {kind:'opportunity', row:deal, length:18},
+  ])('opens the same $kind conversation from a $length-character link', async ({kind, row, length}) => {
+    const canonical = [kind, org.id, row.id].join('~');
+    const subPath = [kind, org.id, row.id.slice(0, length)].join('~');
+    nav.recordConversations.mockImplementation(async key => key === canonical ? [{id:'existing', title:'Prior conversation'}] : []);
+    render(<>
+      <SalesWorkModeSidebar {...props} subPath={subPath} openPage={vi.fn()}/>
+      <SalesWorkMode {...props} subPath={subPath}/>
+    </>);
+
+    await screen.findByRole('heading', {name:row.name});
+    expect(screen.getByRole('button', {name:row.name, current:'page'})).toBeTruthy();
+    expect(nav.setPanelScope).toHaveBeenCalledWith({id:canonical});
+    expect(nav.setPageContext).toHaveBeenCalledWith({title:row.name,resourceId:canonical,view:canonical,mention:{providerId:'crm-record',itemId:canonical}});
+    click('New thread');
+    expect(nav.openPanelAgent).toHaveBeenCalledWith(expect.objectContaining({draft:expect.objectContaining({view:canonical})}));
+    fireEvent.click(await screen.findByRole('button', {name:'Prior conversation'}));
+    await waitFor(() => expect(nav.openPanelAgent).toHaveBeenCalledWith({threadId:'existing',title:'Prior conversation'}));
   });
 
   it('expands sales records and reads only connection identifiers and labels', async () => {

@@ -6,6 +6,7 @@ export type WorkProfileProps = {
   id: string;
   connectionId?: string;
   showContext: boolean;
+  pinnedBots?: readonly { contributorId: string; botId: string; name: string; recordKinds?: readonly string[] }[];
   setConnection(id: string | undefined): void;
 };
 export type ProfilePageProps = { pluginId: string; subPath: string; viewProfile?: WorkProfileProps };
