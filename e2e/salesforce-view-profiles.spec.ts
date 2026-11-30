@@ -37,7 +37,9 @@ const test = base.extend({
       connectedStatus: 'Connected', isSandbox: true, apiVersion: '62.0' };
     writeFileSync(join(bin, 'sf'), `#!${process.execPath}
 const args=process.argv.slice(2),org=${JSON.stringify(org)};
-const result=args[0]==='org' && args[1]==='list'?{nonScratchOrgs:[org]}:{...org,accessToken:'fixture-token'};
+const second={...org,alias:'second',username:'other@example.test',orgId:'00D000000000002AAA'};
+const target=args[args.indexOf('--target-org')+1];
+const result=args[0]==='org' && args[1]==='list'?{nonScratchOrgs:[org,second]}:{...([second.alias,second.username].includes(target)?second:org),accessToken:'fixture-token'};
 console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
 `, { mode: 0o755 });
     try {
@@ -163,4 +165,61 @@ test('pinned bot sends a record-bound turn and reopens the same conversation', a
   await expect(chat.getByTestId('thread-assistant-text').first()).toBeVisible();
   const bots = await rpc('list',{});
   expect(bots.find((b:{name:string})=>b.name==='Meeting Prep')?.mainThreadId).toBeUndefined();
+});
+
+test('a personal FDE view composes the Sales layout with project tools and keeps its own org', async ({ app, home }) => {
+  test.setTimeout(150_000);
+  mkdirSync(join(home, 'dx', 'force-app'), { recursive: true });
+  writeFileSync(join(home, 'dx', 'sfdx-project.json'), JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }], sourceApiVersion: '62.0' }));
+  const page = app.window;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(async path => {
+    const added = await window.cc.projects.add(path);
+    if (!added.ok) throw Error(added.message);
+    await window.cc.pluginApps.setSettings('salesforce', { defaultOrg: 'crm-fixture' });
+  }, join(home, 'dx'));
+  const menu = page.locator('.work-mode-switch > summary');
+  async function choose(action: string) {
+    await menu.click();
+    await page.getByRole('button', { name: action, exact: true }).click();
+  }
+  await choose('Salesforce FDE');
+  await choose('Duplicate view');
+  const draft = page.getByRole('dialog', { name: 'Duplicate view' });
+  await draft.getByLabel('Name', { exact: true }).fill('Customer engineering');
+  await selectPicklistValue(draft.getByRole('button', { name: 'Copy layout from' }), { label: 'Sales' });
+  await expect(draft.getByRole('button', { name: 'Home', exact: true })).toContainText('Today');
+  await draft.getByRole('checkbox', { name: 'Show Agentforce Studio in sidebar', exact: true }).check();
+  await draft.getByRole('checkbox', { name: 'Show Machines and Projects in sidebar', exact: true }).check();
+  await selectPicklistValue(draft.getByRole('button', { name: 'Sales connection' }), { label: 'second' });
+  await draft.getByRole('button', { name: 'Create view' }).click();
+
+  const rail = page.getByRole('navigation', { name: 'Customer engineering navigation' });
+  await expect(page).toHaveURL(/salesforce\/sales\/today~00D000000000002AAA\.[A-Za-z0-9_-]+$/);
+  await expect(rail.getByLabel('Find account or opportunity')).toBeVisible();
+  await expect(rail.getByTestId('sidebar-projects-heading')).toBeVisible();
+  await rail.getByRole('button', { name: 'Redwood', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Redwood', exact: true })).toBeVisible();
+  await expect(menu).toContainText('Customer engineering');
+  await rail.getByRole('button', { name: 'Agentforce Studio', exact: true }).click();
+  await expect(page.getByTestId('salesforce-agent-script-panel')).toBeVisible();
+  await rail.getByRole('button', { name: 'Pipeline', exact: true }).click();
+  await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000002AAA\.[A-Za-z0-9_-]+$/);
+
+  // The saved view keeps the current page when rebinding it to a different org.
+  await choose('Customize view');
+  const edit = page.getByRole('dialog', { name: 'Customize view' });
+  await selectPicklistValue(edit.getByRole('button', { name: 'Sales connection' }), { label: 'crm-fixture' });
+  await edit.getByRole('button', { name: 'Save view' }).click();
+  await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
+  await choose('Sales');
+  const sales = page.getByRole('navigation', { name: 'Sales navigation' });
+  await expect(sales.getByRole('button', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
+  await expect(sales.getByTestId('sidebar-projects-heading')).toHaveCount(0);
+  await choose('Customer engineering');
+  await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
+  await page.reload();
+  await expect(rail.getByLabel('Find account or opportunity')).toBeVisible();
+  await expect(rail.getByTestId('sidebar-projects-heading')).toBeVisible();
+  await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
 });

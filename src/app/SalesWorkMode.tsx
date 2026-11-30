@@ -80,7 +80,8 @@ function accountOpportunities(rows: readonly SalesOpportunity[]) {
 export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile }: PageProps & { openPage: NavigatePage }) {
   const route = salesRoute(subPath);
   const [scope] = useSalesRecordScope(viewProfile?.id);
-  const { snapshot } = useSalesModeData(pluginId, route.orgId ?? viewProfile?.connectionId, scope);
+  const orgId = route.orgId ?? viewProfile?.connectionId;
+  const { snapshot, error, refresh } = useSalesModeData(pluginId, orgId, scope);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const byAccount = useMemo(() => accountOpportunities(snapshot?.opportunities ?? NO_RECORDS), [snapshot]);
@@ -112,6 +113,12 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
         <Icon size={15} aria-hidden="true" /><span className="nav-item-label">{label}</span>
       </button>
     )}
+    {viewProfile && !snapshot && <section className="sf-sales-tree">
+      <h2>Accounts and opportunities</h2>
+      {!orgId ? <button type="button" className="nav-item" onClick={() => openPage('accounts')}>Choose a Sales org</button>
+        : error ? <><p className="sf-sales-muted">{error}</p><button type="button" className="nav-item" onClick={() => void refresh()}>Retry accounts</button></>
+        : <p className="sf-sales-muted" role="status">Loading accounts…</p>}
+    </section>}
     {!!snapshot && <div className="sf-sales-tree">
       <h2>{scope === 'mine' ? 'My accounts and opportunities' : 'Accounts and opportunities'}</h2>
       <label className="sf-sales-search"><Search size={14} aria-hidden="true" />
@@ -343,7 +350,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
             options={[{ value: 'mine', label: 'My records' }, { value: 'all', label: 'All visible records' }]} />
             {selectOrg}{refreshButton}</>} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
-          : <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
+          : !error && <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
       </>}
     </div>
   </div>;

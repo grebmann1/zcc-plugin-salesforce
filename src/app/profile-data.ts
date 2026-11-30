@@ -10,7 +10,7 @@ export type WorkProfileProps = {
   setConnection(id: string | undefined): void;
 };
 export type ProfilePageProps = { pluginId: string; subPath: string; viewProfile?: WorkProfileProps };
-export type ProfileSidebarProps = ProfilePageProps & { openPage(path?: string): void };
+export type ProfileSidebarProps = ProfilePageProps & { active?: boolean; openPage(path?: string): void };
 
 const inFlight = new Map<string, Promise<unknown>>();
 function read(pluginId: string, method: string, json: string) {

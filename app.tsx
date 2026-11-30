@@ -131,7 +131,7 @@ export default definePluginApp((app) => {
     placement: 'unlisted' as const,
     component: SalesWorkMode,
     experimental_workMode: {
-      sidebar: SalesWorkModeSidebar, listConnections: listProfileConnections, destinationPath: salesDestinationPath,
+      sidebar: SalesWorkModeSidebar, sidebarLabel: 'Accounts and opportunities', listConnections: listProfileConnections, destinationPath: salesDestinationPath,
       destinations: [
         { id: 'today', label: 'Today', icon: 'LayoutDashboard' },
         { id: 'pipeline', label: 'Pipeline', icon: 'BriefcaseBusiness' },
@@ -145,7 +145,7 @@ export default definePluginApp((app) => {
   const support = {
     id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' as const, component: SupportWorkMode,
     experimental_workMode: {
-      sidebar: SupportWorkModeSidebar, listConnections: listProfileConnections, destinationPath: supportDestinationPath,
+      sidebar: SupportWorkModeSidebar, sidebarLabel: 'Case queues', listConnections: listProfileConnections, destinationPath: supportDestinationPath,
       destinations: [
         { id: 'queue', label: 'My queue', icon: 'Headset' },
         { id: 'escalations', label: 'Escalations', icon: 'CircleAlert' },

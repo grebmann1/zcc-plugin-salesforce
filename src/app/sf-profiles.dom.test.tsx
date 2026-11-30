@@ -60,6 +60,16 @@ describe('Salesforce profile surfaces', () => {
     expect(change).toHaveBeenLastCalledWith(undefined);
   });
 
+  it('lets a borrowed account or case section open its org picker without a saved connection', () => {
+    const openPage = vi.fn();
+    const unbound = { ...props, viewProfile: { ...viewProfile, connectionId: undefined }, openPage, subPath: '' };
+    render(<><SupportWorkModeSidebar {...unbound}/><SalesWorkModeSidebar {...unbound}/></>);
+    click('Choose a Support org');
+    expect(openPage).toHaveBeenLastCalledWith('queue');
+    click('Choose a Sales org');
+    expect(openPage).toHaveBeenLastCalledWith('accounts');
+  });
+
   it('opens real case rows, switches queues, searches customer/number and refreshes', async () => {
     render(<SupportWorkMode {...props} subPath={'queue~'+org.id}/>);
     fireEvent.click(await screen.findByRole('button', { name: 'Router offline' }));
@@ -95,6 +105,9 @@ describe('Salesforce profile surfaces', () => {
 
   it('navigates sidebar queues and supports search across knowledge article summaries', async () => {
     const openPage=vi.fn();
+    const inactive = render(<SupportWorkModeSidebar {...props} active={false} subPath={'queue~'+org.id} openPage={openPage}/>);
+    expect(inactive.getByRole('button', { name: 'Assigned to me' }).hasAttribute('aria-current')).toBe(false);
+    inactive.unmount();
     const sidebar=render(<SupportWorkModeSidebar {...props} subPath={'escalations~'+org.id} openPage={openPage}/>);
     await screen.findByRole('button',{name:'Routing'}); click('All open cases'); expect(openPage).toHaveBeenCalledWith('queue~'+org.id+'~all');
     click('Routing'); expect(openPage).toHaveBeenCalledWith('queue~'+org.id+'~'+group.id);

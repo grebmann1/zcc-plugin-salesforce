@@ -22,21 +22,23 @@ const supportPages = { queue: ['My queue', Headset], escalations: ['Escalations'
 const instant = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const dateLabel = (value: string) => Number.isFinite(Date.parse(value)) ? instant.format(new Date(value)) : '—';
 
-export function SupportWorkModeSidebar({ pluginId, subPath, openPage, viewProfile }: ProfileSidebarProps) {
+export function SupportWorkModeSidebar({ pluginId, subPath, openPage, viewProfile, active: onPage = true }: ProfileSidebarProps) {
   const route = supportRoute(subPath);
   const orgId = route.orgId ?? viewProfile?.connectionId;
   const list = useProfileRpc<QueueList>(pluginId, 'support.queues', orgId ? { orgId } : null);
   const groups = list.value?.queues ?? [];
   return <div className="sf-sales-sidebar"><style>{SALES_MODE_STYLES}</style>
     {!viewProfile && Object.entries(supportPages).map(([key, [label, Icon]]) =>
-      <button key={key} className={`nav-item ${route.page === key ? 'active' : ''}`} type="button"
+      <button key={key} className={`nav-item ${onPage && route.page === key ? 'active' : ''}`} type="button"
         onClick={() => openPage(profileDestinationPath(key, orgId))}><Icon size={15} /><span>{label}</span></button>)}
+    {viewProfile && !orgId && <section className="sf-sales-tree"><h2>Case queues</h2>
+      <button type="button" className="nav-item" onClick={() => openPage('queue')}>Choose a Support org</button></section>}
     {orgId && <section className="sf-sales-tree"><h2>Case queues</h2>
       {[
         { id: 'mine', name: 'Assigned to me', icon: Inbox }, { id: 'all', name: 'All open cases', icon: Layers },
         ...groups.map(group => ({ ...group, icon: Users })),
       ].map(({ id, name, icon: Icon }) => {
-        const active = route.page === 'queue' && !route.recordId && route.filter === id;
+        const active = onPage && route.page === 'queue' && !route.recordId && route.filter === id;
         return <button type="button" key={id} className={`nav-item ${active ? 'active' : ''}`}
           aria-current={active ? 'page' : undefined} onClick={() => openPage(queuePath(orgId, id))}>
           <Icon size={14} /><span className="nav-item-label">{name}</span></button>;
