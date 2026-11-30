@@ -330,6 +330,7 @@ test('AgentScript windows: independent panels and assistants, main tabs, resourc
 
 test('Salesforce FDE opens the selected project tools and resumes its own view', async ({ app, home }) => {
   const page = app.window;
+  await page.evaluate(() => window.cc.config.set({ customViewsEnabled: true }));
   await page.setViewportSize({ width: 1440, height: 900 });
   const projectId = await page.evaluate(async path => {
     const added = await window.cc.projects.add(path);

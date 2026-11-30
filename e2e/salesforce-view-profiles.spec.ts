@@ -48,7 +48,7 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   },
 });
-test.use({ e2e: true, initialConfig: { sponsorPromptDismissed: true, theme: 'light' } });
+test.use({ e2e: true, initialConfig: { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' } });
 
 async function sendRecordDraft(page: Page, panel: string, record: string, subject: string) {
   const composer = page.getByTestId('panel-agent-tab-composer');
