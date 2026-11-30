@@ -7,11 +7,13 @@ Install once and reuse the Salesforce CLI connection. Each project can select it
 own target org; native side panels can pin a separate target without changing that
 project. A project without a selection inherits the shared default.
 
-## Sales and Support views
+## Salesforce views
 
 In the Zana title bar, open the **View** switcher, select **Sales** or **Support** and choose a connected Salesforce org. Sales opens on Today with the connected user’s accounts and open opportunities. Use **All visible records** to include shared records in the account tree, pipeline, and account list. Each Sales view remembers its own record scope. Support opens on My queue and includes case queues, escalations, and published Knowledge articles when available. Open a record to pin it, prepare a meeting, or draft a customer reply in a scoped Zana thread.
 
 **Customize view** lets you choose the connected org, home page, sidebar destinations, and record context. Use **Duplicate view** to keep two Sales views, for example one for account work and one that opens directly on the pipeline. Each copy can use its own org. Browsing records uses bounded reads against that connection.
+
+Select **Salesforce FDE** in the same switcher for forward deployed engineering. Choose a project on **Project home** to see its target org, then open **Agentforce Studio**, **Data**, **Apex & logs**, or **Deployments** from the sidebar. Each copy of the FDE view remembers its selected project and uses that project's target org. In **Customize view**, you can ask AI to make Agentforce Studio your home page or move Deployments higher in the sidebar.
 
 ## Development and releases
 

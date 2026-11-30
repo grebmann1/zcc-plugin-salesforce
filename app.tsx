@@ -7,7 +7,7 @@ import { AgentforcePreviewPanel } from './src/app/AgentforcePreviewPanel.js';
 import { CreateSalesforceProjectDialog } from './src/app/CreateSalesforceProjectDialog.js';
 import { GuardrailReview } from './src/app/GuardrailReview.js';
 import { OrgPicker } from './src/app/OrgPicker.js';
-import { SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
+import { fdeDestinations, SalesforceFdePanel, SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './src/app/SupportWorkMode.js';
 import { salesDestinationPath } from './src/app/sales-mode-model.js';
 import { supportDestinationPath } from './src/app/support-mode-model.js';
@@ -156,6 +156,15 @@ export default definePluginApp((app) => {
     },
   };
   app.slots.navPanel(support);
+  const fde = {
+    id: 'fde', title: 'Salesforce FDE', icon: 'Wrench', placement: 'unlisted' as const, component: SalesforceFdePanel,
+    experimental_workMode: {
+      destinations: fdeDestinations, supportsRecordContext: false,
+      // The host renders the destinations. The project picker stays with the workbench.
+      sidebar: () => null,
+    },
+  };
+  app.slots.navPanel(fde);
   app.slots.sidebarFooterAction({
     id: 'orgs',
     title: 'Salesforce',
@@ -209,8 +218,7 @@ export default definePluginApp((app) => {
       icon: STUDIO_TOOL_ICONS[tool.id],
       layout: 'flush',
       scopes: isBuilderTool(tool.id) ? ['plugin-page', 'thread', 'agent-session'] : ['plugin-page'],
-      // Studio also runs inside Salesforce home's `orgs` nav page.
-      pages: ['salesforce', 'orgs'],
+      pages: ['salesforce', 'orgs', 'fde'],
       component: studioPanelTool(tool.id, tool.title)
     });
   }

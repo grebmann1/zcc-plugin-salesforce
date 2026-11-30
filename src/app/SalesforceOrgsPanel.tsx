@@ -1,6 +1,6 @@
 import { SalesforcePicklist } from './components/SalesforcePicklist.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, Bot, Database, FileCode, FlaskConical, Home, Package, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowLeft, Bot, Database, FileCode, FlaskConical, Home, Package } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
 import type { HubProject } from '../../lib/hub-projects.js';
 import type { WorkbenchView } from '../../lib/workbench-contract.js';
@@ -14,25 +14,28 @@ import { SalesforcePanelFrame } from './components/ui.js';
 import { useResource } from './components/use-resource.js';
 import { readRecentAgents, type RecentAgent } from './recent-agents.js';
 import { registerHubStudioProject } from './studio/studio-hub-context.js';
+import type { ProfilePageProps } from './profile-data.js';
 
 const PROJECT_KEY = 'salesforce:hub:project';
 const TAB_ID = 'salesforce';
 
-/** The global Salesforce page keeps tools here, scoped to the chosen project. */
-const EXPERIENCES: ReadonlyArray<{ view: WorkbenchView; title: string; description: string; Icon: LucideIcon }> = [
-  { view: 'agentforce', title: 'Agentforce Studio', description: 'Edit, preview, test and publish agents.', Icon: Bot },
-  { view: 'data', title: 'Data', description: 'Objects, fields, SOQL and records.', Icon: Database },
-  { view: 'apex', title: 'Apex & logs', description: 'Apex tests, debug logs and LWC.', Icon: FlaskConical },
-  { view: 'deployments', title: 'Deployments', description: 'Deploy, retrieve and operation history.', Icon: Package },
-  { view: 'overview', title: 'Project home', description: 'Target org, checks and recent activity.', Icon: Home },
-];
+const ICONS = { Home, Bot, Database, FlaskConical, Package };
+const TOOLS = {
+  overview: { label: 'Project home', description: 'Target org, checks and recent activity.', icon: 'Home' },
+  agentforce: { label: 'Agentforce Studio', description: 'Edit, preview, test and publish agents.', icon: 'Bot' },
+  data: { label: 'Data', description: 'Objects, fields, SOQL and records.', icon: 'Database' },
+  apex: { label: 'Apex & logs', description: 'Apex tests, debug logs and LWC.', icon: 'FlaskConical' },
+  deployments: { label: 'Deployments', description: 'Deploy, retrieve and operation history.', icon: 'Package' },
+} satisfies Record<WorkbenchView, { label: string; description: string; icon: keyof typeof ICONS }>;
+const HUB_TOOL_ORDER = ['agentforce', 'data', 'apex', 'deployments', 'overview'] as const;
+export const fdeDestinations = Object.entries(TOOLS).map(([id, { label, icon }]) => ({ id, label, icon }));
 
-function readStoredProject(): string {
-  try { return localStorage.getItem(PROJECT_KEY) ?? ''; } catch { return ''; }
+function readStoredProject(key: string): string {
+  try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
 }
 
-function storeProject(projectId: string): void {
-  try { localStorage.setItem(PROJECT_KEY, projectId); } catch { /* optional */ }
+function storeProject(key: string, projectId: string): void {
+  try { localStorage.setItem(key, projectId); } catch { /* optional */ }
 }
 
 /** The id ends with the project name, which the host shows as "Ask about <name>." */
@@ -52,14 +55,25 @@ function ago(openedAt: number, now: number): string {
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
-/** The hub and workbench share the Salesforce destination; project context stays explicit. */
-export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string }) {
+type HubProps = { pluginId: string; subPath?: string };
+
+export function SalesforceOrgsPanel(props: HubProps) {
+  return <ProjectHub {...props} panelId="orgs" projectKey={PROJECT_KEY} />;
+}
+
+export function SalesforceFdePanel({ pluginId, subPath, viewProfile }: ProfilePageProps) {
+  const projectKey = 'salesforce:fde:project:' + (viewProfile?.id ?? 'salesforce/fde');
+  return <ProjectHub key={projectKey} pluginId={pluginId} subPath={subPath} panelId="fde" projectKey={projectKey} />;
+}
+
+function ProjectHub({ pluginId, subPath, panelId, projectKey }: HubProps & { panelId: 'orgs' | 'fde'; projectKey: string }) {
   const navigate = useZccNavigate();
-  const activeView = EXPERIENCES.find(row => row.view === props.subPath)?.view;
-  const call = useSalesforceCall(props.pluginId);
+  const title = panelId === 'fde' ? 'Salesforce FDE' : 'Salesforce';
+  const activeView = HUB_TOOL_ORDER.find(id => id === subPath);
+  const call = useSalesforceCall(pluginId);
   const listed = useResource<{ projects?: HubProject[] }>(call, 'hub.projects');
   const projects = useMemo(() => listed.data?.projects ?? [], [listed.data]);
-  const [chosen, setChosen] = useState(readStoredProject);
+  const [chosen, setChosen] = useState(() => readStoredProject(projectKey));
   const [recent, setRecent] = useState<RecentAgent[]>(readRecentAgents);
   useEffect(() => { if (!activeView) setRecent(readRecentAgents()); }, [activeView]);
   const [windowError, setWindowError] = useState<string | null>(null);
@@ -88,13 +102,13 @@ export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string 
 
   const choose = (projectId: string) => {
     setChosen(projectId);
-    storeProject(projectId);
+    storeProject(projectKey, projectId);
   };
   const open = (view: WorkbenchView, projectId = project?.id) => {
     if (!projectId) return;
     choose(projectId);
     rememberProjectView(projectId, view);
-    navigate.toPluginPanel('orgs', { subPath: view });
+    navigate.toPluginPanel(panelId, { subPath: view });
   };
   const openWindow = async () => {
     if (!project || !navigate.openInWindow) return;
@@ -118,22 +132,22 @@ export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string 
   if (activeView && project) {
     return (
       <SalesforcePanelFrame actions={<>
-        <button className="sf-btn quiet" type="button" onClick={() => navigate.toPluginPanel('orgs')}><ArrowLeft aria-hidden="true" />Salesforce home</button>
+        <button className="sf-btn quiet" type="button" onClick={() => navigate.toPluginPanel(panelId)}><ArrowLeft aria-hidden="true" />{panelId === 'fde' ? 'All tools' : 'Salesforce home'}</button>
         {projectPicker}
-      </>} title="Salesforce">
+      </>} title={title}>
         <style>{HUB_STYLES}</style>
         <div className="sf-hub-workbench" data-testid="salesforce-hub-workbench">
-          <SalesforceProjectTab key={project.id} pluginId={props.pluginId} projectId={project.id} view={activeView} onViewChange={view => open(view)} />
+          <SalesforceProjectTab key={project.id} pluginId={pluginId} projectId={project.id} view={activeView} onViewChange={view => open(view)} />
         </div>
       </SalesforcePanelFrame>
     );
   }
   return (
-    <SalesforcePanelFrame title="Salesforce">
+    <SalesforcePanelFrame title={title}>
       <style>{HUB_STYLES}</style>
       <div className="sf-scroll sf-content sf-hub" data-testid="salesforce-orgs-panel">
-        <h2>Salesforce</h2>
-        <p className="sf-muted">Build agents, explore data and ship changes in your Salesforce projects.</p>
+        <h2>{title}</h2>
+        <p className="sf-muted">{panelId === 'fde' ? 'Choose a project to build agents, investigate issues and deliver changes.' : 'Build agents, explore data and ship changes in your Salesforce projects.'}</p>
 
         <section className="sf-hub-studio" aria-labelledby="sf-hub-studio-title">
           <div className="sf-hub-studio-head">
@@ -150,7 +164,7 @@ export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string 
           ) : !listed.data ? (
             <div className="sf-muted sf-small">Loading projects…</div>
           ) : !project ? (
-            <div className="sf-hub-note">Add a local project folder from the sidebar to open the Studio in it.</div>
+            <div className="sf-hub-note">{panelId === 'fde' ? 'Add a local project in the Engineering view, then return here to choose it.' : 'Add a local project folder from the sidebar to open the Studio in it.'}</div>
           ) : (
             <>
               <div className="sf-hub-project">
@@ -173,13 +187,17 @@ export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string 
 
         <h3>Tools</h3>
         <div className="sf-hub-tiles">
-          {EXPERIENCES.map(({ view, title, description, Icon }) => (
-            <button className="sf-hub-tile" type="button" key={view} disabled={!project} onClick={() => open(view)}>
-              <span className="sf-hub-tile-icon"><Icon aria-hidden="true" /></span>
-              <strong>{title}</strong>
-              <span className="sf-muted sf-small">{description}</span>
-            </button>
-          ))}
+          {HUB_TOOL_ORDER.map(view => {
+            const { label, description, icon } = TOOLS[view];
+            const Icon = ICONS[icon];
+            return (
+              <button className="sf-hub-tile" type="button" key={view} disabled={!project} onClick={() => open(view)}>
+                <span className="sf-hub-tile-icon"><Icon aria-hidden="true" /></span>
+                <strong>{label}</strong>
+                <span className="sf-muted sf-small">{description}</span>
+              </button>
+            );
+          })}
         </div>
 
         {recentRows.length > 0 && (
@@ -202,9 +220,11 @@ export function SalesforceOrgsPanel(props: { pluginId: string; subPath?: string 
           </>
         )}
 
-        <h3>Connected orgs</h3>
-        <p className="sf-muted sf-small">The shared default applies to projects without their own target.</p>
-        <OrgPicker pluginId={props.pluginId} />
+        {panelId === 'orgs' && <>
+          <h3>Connected orgs</h3>
+          <p className="sf-muted sf-small">The shared default applies to projects without their own target.</p>
+          <OrgPicker pluginId={pluginId} />
+        </>}
       </div>
     </SalesforcePanelFrame>
   );
