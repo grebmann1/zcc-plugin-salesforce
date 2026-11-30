@@ -256,8 +256,11 @@ describe('Salesforce FDE', () => {
   it('shows project setup from an empty FDE destination', async () => {
     call.mockImplementation(async () => ({ ok: true, projects: [] }));
     render(<Hub initialPath="data" fde="salesforce/fde" />);
-    expect(await screen.findByText(/Add a local project in the Engineering view/)).toBeTruthy();
+    expect(await screen.findByText(/Under Machines in the sidebar/)).toBeTruthy();
     expect(screen.queryByTestId('workbench')).toBeNull();
     expect(screen.queryByTestId('org-picker')).toBeNull();
+    call.mockResolvedValue({ ok: true, projects });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh projects' }));
+    expect((await screen.findByTestId('workbench')).dataset.view).toBe('data');
   });
 });

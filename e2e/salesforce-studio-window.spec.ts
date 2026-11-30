@@ -344,6 +344,25 @@ test('Salesforce FDE opens the selected project tools and resumes its own view',
   await switchToView('Salesforce FDE');
   await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/overview$/);
   const rail = page.getByRole('navigation', { name: 'Salesforce FDE navigation' });
+  const machines = rail.getByTestId('sidebar-projects-heading');
+  await expect(machines).toBeVisible();
+  if (await machines.getAttribute('aria-expanded') === 'false') await machines.click();
+  await rail.getByRole('button', { name: /^Add project on / }).first().click();
+  await expect(page.getByRole('menuitem', { name: 'Add folder' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const setTreeVisible = async (visible: boolean) => {
+    await page.locator('.work-mode-switch > summary').click();
+    await page.getByRole('button', { name: 'Customize view', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Customize view' });
+    await editor.getByRole('checkbox', { name: 'Show Machines and Projects in sidebar' }).setChecked(visible);
+    await editor.getByRole('button', { name: 'Save view' }).click();
+  };
+  await setTreeVisible(false);
+  await page.reload();
+  await expect(rail).toBeVisible();
+  await expect(machines).toHaveCount(0);
+  await setTreeVisible(true);
+  await expect(machines).toBeVisible();
   const workbench = page.getByTestId('salesforce-workbench');
   const projectPicker = page.getByRole('button', { name: 'Project', exact: true });
   const org = workbench.getByTestId('salesforce-org-picker');
@@ -369,6 +388,7 @@ test('Salesforce FDE opens the selected project tools and resumes its own view',
 
   await switchToView('Sales');
   await expect(page).toHaveURL(/\/plugins\/salesforce\/sales\/today$/);
+  await expect(page.getByTestId('sidebar-projects-heading')).toHaveCount(0);
   await switchToView('Engineering');
   await expect(rail).toHaveCount(0);
   await switchToView('Salesforce FDE');

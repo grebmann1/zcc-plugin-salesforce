@@ -15,6 +15,8 @@ In the Zana title bar, open the **View** switcher, select **Sales** or **Support
 
 Select **Salesforce FDE** in the same switcher for forward deployed engineering. Choose a project on **Project home** to see its target org, then open **Agentforce Studio**, **Data**, **Apex & logs**, or **Deployments** from the sidebar. Each copy of the FDE view remembers its selected project and uses that project's target org. In **Customize view**, you can ask AI to make Agentforce Studio your home page or move Deployments higher in the sidebar.
 
+In the FDE sidebar, use the **+** beside **Machines** to connect a machine, or the **+** beside a machine name to add a project folder. To show, hide, or move the tree in a personal view, open **Customize view → Sidebar destinations → Machines and Projects**.
+
 ## Development and releases
 
 Node.js 22 or later is required. This repository builds without the Zana source checkout:

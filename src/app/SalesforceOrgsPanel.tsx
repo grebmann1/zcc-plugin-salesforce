@@ -164,7 +164,9 @@ function ProjectHub({ pluginId, subPath, panelId, projectKey }: HubProps & { pan
           ) : !listed.data ? (
             <div className="sf-muted sf-small">Loading projects…</div>
           ) : !project ? (
-            <div className="sf-hub-note">{panelId === 'fde' ? 'Add a local project in the Engineering view, then return here to choose it.' : 'Add a local project folder from the sidebar to open the Studio in it.'}</div>
+            <div className="sf-hub-note">
+              {panelId === 'fde' ? <>Under Machines in the sidebar, use the + next to your computer to add a project folder. <button className="sf-btn quiet" type="button" disabled={listed.busy} onClick={() => void listed.refresh()}>Refresh projects</button></> : 'Add a local project folder from the sidebar to open the Studio in it.'}
+            </div>
           ) : (
             <>
               <div className="sf-hub-project">
