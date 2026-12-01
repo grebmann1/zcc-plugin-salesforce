@@ -222,4 +222,18 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   await expect(rail.getByLabel('Find account or opportunity')).toBeVisible();
   await expect(rail.getByTestId('sidebar-projects-heading')).toBeVisible();
   await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
+  const pipeline = page.url();
+  await page.getByTestId('basic-ui-mode-basic').click();
+  const sidebar = page.getByTestId('basic-ui-sidebar');
+  const shortcuts = sidebar.getByRole('navigation', { name: 'Customer engineering navigation' });
+  await expect(page).toHaveURL(pipeline);
+  await expect(sidebar.locator('.work-mode-switch > summary')).toHaveAccessibleName('View: Customer engineering');
+  await expect(shortcuts.getByTestId('sidebar-projects-heading')).toBeVisible();
+  await expect(sidebar.getByRole('navigation', { name: 'Recent conversations' })).toBeVisible();
+  await expect(page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('salesforce-basic.png') });
+  await shortcuts.getByRole('button', { name: 'Redwood', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Redwood', exact: true })).toBeVisible();
+  await shortcuts.getByRole('link', { name: 'Agentforce Studio', exact: true }).click();
+  await expect(page.getByTestId('salesforce-agent-script-panel')).toBeVisible();
 });
