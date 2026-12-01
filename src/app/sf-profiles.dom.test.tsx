@@ -230,12 +230,13 @@ describe('Salesforce profile surfaces', () => {
     render(<SalesWorkMode {...props} subPath={'accounts~'+org.id}/>);
     const input = await screen.findByRole('button', {name:'Sales record scope'});
     expect(input.textContent).toBe('My records');
-    const blocked = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const blocked = vi.fn(() => { throw new Error('blocked'); });
+    vi.stubGlobal('localStorage', { getItem: localStorage.getItem.bind(localStorage), setItem: blocked });
     try {
       choosePicklistValue(input, 'all');
       expect(blocked).toHaveBeenCalled();
       expect(input.textContent).toBe('All visible records');
-    } finally { blocked.mockRestore(); }
+    } finally { vi.unstubAllGlobals(); }
     act(() => window.dispatchEvent(new StorageEvent('storage',{key:'salesforce.view-profile.all-visible.v1'})));
     await waitFor(() => expect(screen.getByRole('button', {name:'Sales record scope'}).textContent).toBe('My records'));
     await screen.findByLabelText('Search accounts');

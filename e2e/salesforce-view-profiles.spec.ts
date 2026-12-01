@@ -1,4 +1,5 @@
 import { selectPicklistValue } from './fixtures/picklist.js';
+import { selectTitlebarControl } from './fixtures/titlebar-controls.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -137,7 +138,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   expect(caseThread).not.toEqual(opportunityThread);
   await switchTo('Sales');
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
-  await page.getByTestId('basic-ui-mode-basic').click();
+  await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
   const basic = page.getByTestId('basic-ui-sidebar').getByRole('navigation', { name: 'Sales navigation' });
   await expect(basic.getByRole('link', { name: 'Today', exact: true })).toBeVisible();
@@ -246,7 +247,7 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   await expect(rail.getByTestId('sidebar-projects-heading')).toBeVisible();
   await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
   const pipeline = page.url();
-  await page.getByTestId('basic-ui-mode-basic').click();
+  await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
   const shortcuts = sidebar.getByRole('navigation', { name: 'Customer engineering navigation' });
   await expect(page).toHaveURL(pipeline);
