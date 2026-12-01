@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
-  ArrowLeft, BookOpen, CircleAlert, ExternalLink, Headset, Inbox, Layers, Pin,
+  ArrowLeft, BookOpen, CircleAlert, ChevronRight, ExternalLink, Headset, Inbox, Layers, Pin,
   Plus, RefreshCw, Search, SquarePen, Users,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
@@ -8,7 +8,7 @@ import { SalesforcePicklist } from './components/SalesforcePicklist.js';
 import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { RecordBotActions } from './RecordBotActions.js';
 import { connectionOf } from '../../lib/profile-records.js';
-import type { CaseDetail, CaseList, KnowledgeList, QueueList } from '../../lib/support-view.js';
+import type { CaseDetail, CaseList, KnowledgeList, QueueList, SupportCase } from '../../lib/support-view.js';
 import type { SalesOrg } from '../../lib/sales-view.js';
 import { type PageContextNavigation, profileDestinationPath, useProfileRpc, useRecordContext, type ProfilePageProps, type ProfileSidebarProps } from './profile-data.js';
 import { recordDraftPrompt } from './sales-mode-model.js';
@@ -98,6 +98,27 @@ function CaseRecord({ detail, navigate, openPage, showContext, viewProfile }: {
   </aside>}</div>;
 }
 
+function CaseQueue({ cases, openCase }: { cases: SupportCase[]; openCase(id: string): void }) {
+  const listId = useId();
+  const escalated = cases.filter(row => row.escalated);
+  const other = cases.filter(row => !row.escalated);
+  return <>{[
+    { heading: 'Escalated', rows: escalated },
+    { heading: escalated.length ? 'Other open cases' : 'Open cases', rows: other },
+  ].filter(group => group.rows.length).map(({ heading, rows }) => <section className="sf-case-group" key={heading}>
+    <h2>{heading} <span>{rows.length}</span></h2>
+    <ul>{rows.map(row => <li key={row.id}>
+      <button type="button" className="sf-case-entry" aria-label={row.subject} aria-describedby={listId + row.id + '-case ' + listId + row.id + '-traits'} onClick={() => openCase(row.id)}>
+        <span className="sf-case-symbol" data-escalated={Boolean(row.escalated)} aria-hidden="true">
+          {row.escalated ? <CircleAlert size={16}/> : <Inbox size={16}/>}</span>
+        <span className="sf-case-copy"><strong>{row.subject}</strong><small id={listId + row.id + '-case'}>Case {row.number}{row.account && ' · ' + row.account}</small></span>
+        <span className="sf-case-traits" id={listId + row.id + '-traits'}>{row.priority && <span>{row.priority} priority</span>}{row.status && <span className="sf-sales-stage">{row.status}</span>}</span>
+        <ChevronRight size={14} aria-hidden="true"/>
+      </button>
+    </li>)}</ul>
+  </section>)}</>;
+}
+
 function Knowledge({ data, term }: { data: KnowledgeList; term: string }) {
   if (!data.available) return <p className="sf-sales-empty">Published Knowledge articles are unavailable for this Salesforce connection.</p>;
   const visible = data.articles.filter(article => `${article.title} ${article.summary}`.toLowerCase().includes(term));
@@ -155,10 +176,7 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
           {articles.value && <Knowledge data={articles.value} term={term} />}
           {cases.value && <>
             <p className="sf-sales-count">{visible.length} {visible.length === 1 ? 'case' : 'cases'}{cases.value.more ? ' · Most recent 150' : ''}</p>
-            {visible.length ? <div className="sf-sales-table-wrap"><table><thead><tr><th>Case</th><th>Priority</th><th>Status</th><th>Customer</th></tr></thead><tbody>
-              {visible.map(row => <tr key={row.id}><td><button type="button" className="sf-sales-link" onClick={() => openPage(casePath(orgId, row.id))}>{row.subject}</button><small>Case {row.number}</small></td>
-                <td>{row.priority || '—'}</td><td><span className="sf-sales-stage">{row.status || '—'}</span></td><td>{row.account || '—'}</td></tr>)}
-            </tbody></table></div> : <p className="sf-sales-empty">{term ? 'No cases match your search.' : route.page === 'escalations' ? 'No open escalations.' : 'No open cases in this queue.'}</p>}
+            {visible.length ? <CaseQueue cases={visible} openCase={id => openPage(casePath(orgId, id))}/> : <p className="sf-sales-empty">{term ? 'No cases match your search.' : route.page === 'escalations' ? 'No open escalations.' : 'No open cases in this queue.'}</p>}
           </>}
         </section>}
     </>}

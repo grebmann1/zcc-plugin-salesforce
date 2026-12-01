@@ -84,6 +84,30 @@ describe('Salesforce profile surfaces', () => {
     await waitFor(()=>expect(rpc.mock.calls.filter(call=>call[1]==='support.cases')).toHaveLength(2));
   });
 
+  it('keeps escalations first and preserves case identity when searching the queue', async () => {
+    const escalated = {...issue,id:'500000000000002AAA',number:'00101',subject:'Service interrupted',escalated:true};
+    const ordinary = {...issue,account:'',priority:'',status:''};
+    rpc.mockImplementation(async (_plugin, method) => method === 'sales.orgs' ? [org] :
+      {ok:true,value:method === 'support.queues' ? {queues:[]} : {org,cases:[ordinary,escalated],more:true}});
+    render(<SupportWorkMode {...props} subPath={'queue~'+org.id+'~all'}/>);
+    const urgent = await screen.findByRole('button',{name:'Service interrupted',description:/00101.*Redwood.*High priority.*New/});
+    expect(screen.getAllByRole('heading',{level:2}).map(h=>h.textContent)).toEqual(['Escalated 1','Other open cases 1']);
+    expect(screen.getByText(/Most recent 150/)).toBeTruthy();
+    fireEvent.click(urgent);go('support','case~'+org.id+'~'+escalated.id);
+    fireEvent.change(screen.getByLabelText('Search cases'),{target:{value:'offline'}});
+    expect(screen.getByRole('heading',{name:'Open cases 1'})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Service interrupted'})).toBeNull();
+  });
+
+  it('distinguishes an empty escalation list from an empty assigned queue',async()=>{
+    rpc.mockImplementation(async (_plugin,method)=>method === 'sales.orgs' ? [org] :
+      {ok:true,value:method === 'support.queues' ? {queues:[]} : {org,cases:[],more:false}});
+    const ui=render(<SupportWorkMode {...props} subPath={'escalations~'+org.id}/>);
+    await screen.findByText('No open escalations.');
+    ui.rerender(<SupportWorkMode {...props} subPath={'queue~'+org.id}/>);
+    await screen.findByText('No open cases in this queue.');
+  });
+
   it('opens a scoped reply or escalation, pins a case and updates context visibility', async () => {
     const path='case~'+org.id+'~'+issue.id;
     const ui=render(<SupportWorkMode {...props} subPath={path}/>);

@@ -122,7 +122,11 @@ export const SALESFORCE_STYLES = `
 .sf-row-main small { display:block; color:var(--text-muted); font-size:12px; }
 .sf-tasks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:22px; }
 .sf-task { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid var(--border); border-radius:8px; background:var(--bg-panel); color:var(--text-primary); text-align:left; cursor:pointer; }
-.sf-task:hover { background:var(--bg-hover); }
+.sf-overview .sf-task { border-radius:10px; }
+.sf-overview .sf-task > svg:first-child { width:32px; height:32px; box-sizing:border-box; padding:7px; border-radius:9px; color:var(--accent); background:color-mix(in srgb,var(--accent) 11%,var(--bg-panel)); }
+.sf-overview .sf-task > svg:last-child { color:var(--text-muted); }
+.sf-task:hover { background:var(--bg-hover); border-color:var(--accent); }
+.sf-overview .sf-task:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .sf-task span { flex:1; }
 .sf-task small { display:block; font-size:12px; color:var(--text-muted); margin-top:3px; }
 .sf-empty { padding:28px 20px; display:grid; gap:10px; justify-items:start; color:var(--text-muted); }

@@ -16,11 +16,11 @@ import { SalesforcePicklist } from './components/SalesforcePicklist.js';
 import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { RecordBotActions } from './RecordBotActions.js';
 import { useSalesRecordScope } from './sales-record-scope.js';
+import { SalesAgenda, useToday } from './SalesAgenda.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
 
 const orgPreference = 'salesforce:sales-mode:org';
 const formatDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const localDate = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const dateLabel = (date: string) => date && Number.isFinite(Date.parse(date)) ? formatDate.format(new Date(date)) : '—';
 const NO_RECORDS: SalesOpportunity[] = [];
 type NavigatePage = (path?: string) => void;
@@ -164,7 +164,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
-  const today = localDate.format(new Date());
+  const today = useToday();
   const openPage: NavigatePage = next => navigate.toPluginPanel(SALES_PAGE_ID, { subPath: next });
   const record = route.record;
   const deal = record?.object === 'Opportunity' ? snapshot?.opportunities.find(row => sameSalesId(row.id, record.id)) : undefined;
@@ -320,19 +320,21 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
         ['Past close date', overdue.length, 'overdue'],
       ] as const).map(([label, count, filter]) => <button key={label} type="button" className="sf-sales-card sf-sales-metric"
         onClick={() => openPage(salesPagePath('pipeline', connectionOf(data.org), filter))}>
-        <strong>{count}</strong><span>{label}</span>
+        <span>{label}</span><strong>{count}</strong><ChevronRight size={14} aria-hidden="true"/>
       </button>)}</div>
-      <section className="sf-sales-card sf-sales-section">
-        <div className="sf-sales-section-head"><h2>Needs attention</h2>
+      <div className="sf-sales-day-layout">
+      <SalesAgenda key={[connectionOf(data.org), scope, today].join('/')} org={data.org} today={today} scope={scope} opportunities={data.opportunities} pluginId={pluginId}
+        openDeal={id => openPage(salesRecordPath('Opportunity', connectionOf(data.org), id))}/>
+      <section className="sf-sales-card sf-sales-attention">
+        <div className="sf-cockpit-head"><h2>Needs attention</h2>
           <button type="button" className="sf-sales-link" onClick={() => openPage(salesPagePath('pipeline', connectionOf(data.org)))}>Open pipeline <ArrowRight size={13} /></button>
         </div>
         {attention.map(row => <button type="button" className="sf-sales-row" key={row.id} onClick={() => openDeal(row)}>
           <CircleAlert size={16} className="sf-sales-warn" />
-          <span><b>{row.name}</b><small>{row.accountName}</small></span>
-          <small>{row.nextStep ? 'Past close date' : 'Next step missing'}</small><ChevronRight size={14} />
+          <span><b>{row.name}</b><small>{[row.accountName, row.nextStep ? 'Past close date' : 'Next step missing'].filter(Boolean).join(' · ')}</small></span><ChevronRight size={14} />
         </button>)}
         {!attention.length && <p className="sf-sales-empty">No open opportunities need attention.</p>}
-      </section>
+      </section></div>
     </>;
   }
 

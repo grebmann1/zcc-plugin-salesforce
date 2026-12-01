@@ -3,6 +3,8 @@ import {
 } from './profile-records.js';
 export { isSalesId } from './profile-records.js';
 
+import { readSalesAgenda } from './sales-agenda.js';
+
 const LIMIT = 150;
 const ACCOUNT_FIELDS = 'Id, Name, Industry, Type';
 const OPPORTUNITY_FIELDS = 'Id, Name, AccountId, Account.Name, StageName, Amount, FORMAT(Amount) displayAmount, CloseDate, NextStep, Probability, LastActivityDate, Owner.Name';
@@ -97,6 +99,7 @@ export function registerSalesView(
       return { ok: true, snapshot };
     } catch (error) { return { ok: false, error: errorMessage(error, 'Could not read Salesforce accounts and opportunities.') }; }
   }
+  registerRpc('sales.agenda', args => readSalesAgenda(args, sdk));
   registerRpc('sales.snapshot', snapshotFor);
   return snapshotFor;
 }

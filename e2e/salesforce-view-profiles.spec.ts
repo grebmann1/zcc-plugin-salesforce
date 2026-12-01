@@ -19,9 +19,11 @@ const test = base.extend({
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-days', '1'], { stdio: 'ignore' });
     const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (request, response) => {
       const query = new URL(request.url!, 'https://localhost').searchParams.get('q') ?? '';
-      const rows = query.includes(' FROM Case ') ? [{
+      const rows = query.includes(' FROM Event ') ? [{
+        Id: '00U000000000001AAA', Subject: 'Discovery workshop', IsAllDayEvent: true, ActivityDate: query.match(/ActivityDate >= ([\d-]+)/)?.[1],
+      }] : query.includes(' FROM Case ') ? [{
         Id: caseId, Subject: 'Router offline', CaseNumber: '4421', Status: 'Working', Priority: 'High',
-        Description: 'Power indicator is off.', Account: { Name: 'Redwood' },
+        IsEscalated: true, Description: 'Power indicator is off.', Account: { Name: 'Redwood' },
       }] : query.includes(' FROM Opportunity ') ? [{
         Id: dealId, Name: 'Redwood expansion', AccountId: accountId, StageName: 'Discovery', CloseDate: '2026-10-01',
       }] : query.includes(' FROM Account ') ? [{ Id: accountId, Name: 'Redwood' },
@@ -102,6 +104,13 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await expect(page.getByRole('option', {name:'Choose an org',exact:true})).toHaveCount(0);
   await search.press('Enter');
   await expect(orgPicker).toHaveText('crm-fixture');
+  const agenda = page.getByRole('region', { name: 'Sales agenda' });
+  const workshop = agenda.getByRole('link', { name: /Discovery workshop/ });
+  await expect(workshop).toHaveAttribute('href', /Event\/00U000000000001AAA\/view$/);
+  await agenda.getByRole('group').getByRole('button').nth(1).click();
+  await expect(agenda.getByText('Nothing scheduled for this day')).toBeVisible();
+  await agenda.getByRole('button', { name: 'Show full week' }).click();
+  await expect(workshop).toBeVisible();
   await expect(page.getByRole('button', {name:'Sales record scope'})).toHaveText('My records');
   await selectPicklistValue(page.getByRole('button', {name:'Sales record scope'}), 'all');
   await expect(page.locator('.sf-sales-sidebar').getByRole('button', { name: 'Shared customer' })).toBeVisible();
@@ -116,6 +125,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   const opportunityThread = await sendRecordDraft(page, 'sales', opportunityKey, 'Redwood expansion');
   await switchTo('Support');
   await selectPicklistValue(page.getByRole('button', {name:'Salesforce org'}), {label:'crm-fixture'});
+  await expect(page.locator('.sf-case-group').filter({has:page.getByRole('heading',{name:/Escalated/})})).toContainText('Router offline');
   await page.getByRole('button', { name: 'Router offline', exact:true }).click();
   await expect(page.getByRole('heading', { name: 'Router offline' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', new RegExp('/Case/' + caseId + '/view$'));
