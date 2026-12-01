@@ -127,6 +127,15 @@ test('salesforce view profiles pin deal and case identities through the packaged
   expect(caseThread).not.toEqual(opportunityThread);
   await switchTo('Sales');
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
+  await page.getByTestId('basic-ui-mode-basic').click();
+  await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
+  const basic = page.getByTestId('basic-ui-sidebar').getByRole('navigation', { name: 'Sales navigation' });
+  await expect(basic.getByRole('link', { name: 'Today', exact: true })).toBeVisible();
+  await expect(basic.getByRole('link', { name: 'Pipeline', exact: true })).toHaveCount(0);
+  await basic.getByRole('link', { name: 'Today', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  await page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ }).click();
+  await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
 });
 
 test('pinned bot sends a record-bound turn and reopens the same conversation', async ({ app }) => {
@@ -191,6 +200,10 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   await expect(draft.getByRole('button', { name: 'Home', exact: true })).toContainText('Today');
   await draft.getByRole('checkbox', { name: 'Show Agentforce Studio in sidebar', exact: true }).check();
   await draft.getByRole('checkbox', { name: 'Show Machines and Projects in sidebar', exact: true }).check();
+  await draft.getByRole('checkbox', { name: 'Show Today in Basic', exact: true }).uncheck();
+  await draft.getByRole('checkbox', { name: 'Show Pipeline in Basic', exact: true }).check();
+  await draft.getByRole('group', { name: 'Available in Basic', exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('basic-page-editor.png') });
   await selectPicklistValue(draft.getByRole('button', { name: 'Sales connection' }), { label: 'second' });
   await draft.getByRole('button', { name: 'Create view' }).click();
 
@@ -228,12 +241,19 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   const shortcuts = sidebar.getByRole('navigation', { name: 'Customer engineering navigation' });
   await expect(page).toHaveURL(pipeline);
   await expect(sidebar.locator('.work-mode-switch > summary')).toHaveAccessibleName('View: Customer engineering');
-  await expect(shortcuts.getByTestId('sidebar-projects-heading')).toBeVisible();
+  await expect(shortcuts.getByTestId('sidebar-projects-heading')).toHaveCount(0);
+  await expect(shortcuts.getByRole('link', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
+  await expect(shortcuts.getByRole('link', { name: 'Today', exact: true })).toHaveCount(0);
+  await expect(shortcuts.getByRole('link', { name: 'Pipeline', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('navigation', { name: 'Recent conversations' })).toBeVisible();
-  await expect(page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ })).toBeVisible();
+  const deal = page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ });
+  await expect(deal).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('salesforce-basic.png') });
-  await shortcuts.getByRole('button', { name: 'Redwood', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Redwood', exact: true })).toBeVisible();
-  await shortcuts.getByRole('link', { name: 'Agentforce Studio', exact: true }).click();
-  await expect(page.getByTestId('salesforce-agent-script-panel')).toBeVisible();
+  await deal.click();
+  await expect(page.getByRole('heading', { name: 'Redwood expansion', exact: true })).toBeVisible();
+  await expect(page.getByTestId('basic-ui-unsupported')).toHaveCount(0);
+  const unselected = new URL(pipeline);
+  unselected.pathname = unselected.pathname.replace('/pipeline', '/accounts');
+  await page.goto(unselected.href);
+  await expect(page.getByTestId('basic-ui-unsupported')).toBeVisible();
 });

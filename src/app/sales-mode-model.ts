@@ -47,6 +47,14 @@ export function salesRouteDestination(route: SalesRoute, orgId?: string) {
   return salesDestinationPath(route.filter === 'missing' ? 'missing-next-step' : route.filter === 'overdue' ? 'past-close' : route.page, orgId);
 }
 
+export function salesDestinationForPath(subPath: string): SalesPage | readonly SalesPage[] | undefined {
+  const route = salesRoute(subPath);
+  const page = subPath.split('~', 1)[0];
+  if (route.record?.object === 'Opportunity') return ['pipeline', 'today', 'accounts'];
+  if (route.record?.object === 'Account') return ['accounts', 'pipeline', 'today'];
+  if (!page || page === route.page || route.filter) return route.page;
+}
+
 export const salesRecordPath = (object: 'Account' | 'Opportunity', orgId: string, id: string) =>
   `${object.toLowerCase()}~${orgId}~${id}`;
 

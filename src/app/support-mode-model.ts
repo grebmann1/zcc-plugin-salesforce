@@ -29,3 +29,10 @@ export function supportDestinationPath(id: string, orgId?: string) {
   if (id === 'all-open' || id === 'queued') return queuePath(orgId, id === 'all-open' ? 'all' : 'queued');
   return `${id}~${orgId}`;
 }
+
+export function supportDestinationForPath(subPath: string): SupportPage | readonly SupportPage[] | undefined {
+  const route = supportRoute(subPath);
+  const page = subPath.split('~', 1)[0];
+  if (route.recordId) return ['queue', 'escalations'];
+  if (!page || page === route.page || page === 'all-open' || page === 'queued') return route.page;
+}

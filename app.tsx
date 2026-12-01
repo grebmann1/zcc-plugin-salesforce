@@ -9,8 +9,8 @@ import { GuardrailReview } from './src/app/GuardrailReview.js';
 import { OrgPicker } from './src/app/OrgPicker.js';
 import { fdeDestinations, SalesforceFdePanel, SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './src/app/SupportWorkMode.js';
-import { salesDestinationPath } from './src/app/sales-mode-model.js';
-import { supportDestinationPath } from './src/app/support-mode-model.js';
+import { salesDestinationForPath, salesDestinationPath } from './src/app/sales-mode-model.js';
+import { supportDestinationForPath, supportDestinationPath } from './src/app/support-mode-model.js';
 import { listProfileConnections } from './src/app/profile-data.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './src/app/SalesWorkMode.js';
 import { SalesforceProjectTab } from './src/app/SalesforceProjectTab.js';
@@ -132,6 +132,7 @@ export default definePluginApp((app) => {
     component: SalesWorkMode,
     experimental_workMode: {
       sidebar: SalesWorkModeSidebar, sidebarLabel: 'Accounts and opportunities', listConnections: listProfileConnections, destinationPath: salesDestinationPath,
+      destinationForPath: salesDestinationForPath,
       destinations: [
         { id: 'today', label: 'Today', icon: 'LayoutDashboard' },
         { id: 'pipeline', label: 'Pipeline', icon: 'BriefcaseBusiness' },
@@ -146,6 +147,7 @@ export default definePluginApp((app) => {
     id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' as const, component: SupportWorkMode,
     experimental_workMode: {
       sidebar: SupportWorkModeSidebar, sidebarLabel: 'Case queues', listConnections: listProfileConnections, destinationPath: supportDestinationPath,
+      destinationForPath: supportDestinationForPath,
       destinations: [
         { id: 'queue', label: 'My queue', icon: 'Headset' },
         { id: 'escalations', label: 'Escalations', icon: 'CircleAlert' },
