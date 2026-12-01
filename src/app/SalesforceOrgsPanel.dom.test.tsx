@@ -4,7 +4,7 @@ import { choosePicklistValue } from '../test/picklist.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SalesforceUiProvider } from './components/client.js';
-import { SalesforceOrgsPanel, hubPanelScope } from './SalesforceOrgsPanel.js';
+import { SalesforceFdePanel, SalesforceOrgsPanel, fdeDestinations, hubPanelScope } from './SalesforceOrgsPanel.js';
 import { takeQueuedAgentScriptOpen } from './agent-script-open.js';
 import { readProjectView } from './project-view.js';
 import { recordRecentAgent } from './recent-agents.js';
@@ -34,10 +34,13 @@ afterEach(() => {
   cleanup();
   delete (globalThis as any).__ZCC_PLUGIN_RUNTIME__;
 });
-function Hub({ initialPath = '' }: { initialPath?: string }) {
+function Hub({ initialPath = '', fde }: { initialPath?: string; fde?: string }) {
   const [subPath, setSubPath] = useState(initialPath);
   navigate.toPluginPanel.mockImplementation((_path, options) => setSubPath(options?.subPath ?? ''));
-  return <SalesforceUiProvider client={client}><SalesforceOrgsPanel pluginId="salesforce" subPath={subPath} /></SalesforceUiProvider>;
+  return <SalesforceUiProvider client={client}>
+    {fde ? <SalesforceFdePanel pluginId="salesforce" subPath={subPath} viewProfile={{ id: fde, showContext: false, setConnection() {} }} />
+      : <SalesforceOrgsPanel pluginId="salesforce" subPath={subPath} />}
+  </SalesforceUiProvider>;
 }
 const mount = (initialPath = '') => render(<Hub initialPath={initialPath} />);
 function HubProjectProbe() {
@@ -216,5 +219,48 @@ describe('Salesforce hub', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/Projects unavailable/);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('button', { name: 'Project' })).toBeTruthy();
+  });
+});
+
+describe('Salesforce FDE', () => {
+  it.each(fdeDestinations)('opens $label in the selected project', async ({ id }) => {
+    render(<Hub initialPath={id} fde="salesforce/fde" />);
+    const workbench = await screen.findByTestId('workbench');
+    expect(workbench.dataset).toMatchObject({ view: id, project: 'sf' });
+    expect(screen.getByRole('button', { name: 'Project' }).textContent).toBe('Agents');
+  });
+
+  it('keeps its own project, routes and recent-agent navigation across personal views', async () => {
+    localStorage.setItem('salesforce:hub:project', 'notes');
+    recordRecentAgent('draft', 'force-app/Recent.agent');
+    const { rerender } = render(<Hub initialPath="overview" fde="salesforce/fde" />);
+    await screen.findByTestId('workbench');
+    choosePicklistValue(screen.getByRole('button', { name: 'Project' }), 'draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Deployments' }));
+    expect(navigate.toPluginPanel).toHaveBeenLastCalledWith('fde', { subPath: 'deployments' });
+    expect(screen.getByTestId('workbench').dataset).toMatchObject({ project: 'draft', view: 'deployments' });
+    rerender(<Hub initialPath="overview" fde="local-delivery" />);
+    expect((await screen.findByTestId('workbench')).dataset.project).toBe('sf');
+    rerender(<Hub initialPath="overview" fde="salesforce/fde" />);
+    expect((await screen.findByTestId('workbench')).dataset.project).toBe('draft');
+    fireEvent.click(screen.getByRole('button', { name: 'All tools' }));
+    expect(navigate.toPluginPanel).toHaveBeenLastCalledWith('fde');
+    expect(screen.queryByTestId('org-picker')).toBeNull();
+    fireEvent.click(await screen.findByTitle('force-app/Recent.agent'));
+    expect(takeQueuedAgentScriptOpen('draft')).toBe('force-app/Recent.agent');
+    expect(navigate.toPluginPanel).toHaveBeenLastCalledWith('fde', { subPath: 'agentforce' });
+    expect(screen.getByTestId('workbench').dataset).toMatchObject({ project: 'draft', view: 'agentforce' });
+    expect(localStorage.getItem('salesforce:hub:project')).toBe('notes');
+  });
+
+  it('shows project setup from an empty FDE destination', async () => {
+    call.mockImplementation(async () => ({ ok: true, projects: [] }));
+    render(<Hub initialPath="data" fde="salesforce/fde" />);
+    expect(await screen.findByText(/Under Machines in the sidebar/)).toBeTruthy();
+    expect(screen.queryByTestId('workbench')).toBeNull();
+    expect(screen.queryByTestId('org-picker')).toBeNull();
+    call.mockResolvedValue({ ok: true, projects });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh projects' }));
+    expect((await screen.findByTestId('workbench')).dataset.view).toBe('data');
   });
 });

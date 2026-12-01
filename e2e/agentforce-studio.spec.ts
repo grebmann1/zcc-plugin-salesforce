@@ -1289,7 +1289,7 @@ ${['accountId', 'accountName', 'currentObjectApiName', 'currentRecordId', 'oppor
   const orgSetup = page.getByRole('dialog');
   await expect(orgSetup).toBeVisible();
   await orgSetup.getByRole('button', { name: 'Context preset', exact: true }).click();
-  const modalPreset = page.getByRole('listbox', { name: 'Context preset', exact: true });
+  const modalPreset = orgSetup.getByRole('listbox', { name: 'Context preset', exact: true });
   const option = modalPreset.getByRole('option', { name: 'Unverified customer', exact: true });
   await expect(option).toBeVisible();
   // The portaled menu must sit above the dialog, not merely exist behind it.

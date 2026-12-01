@@ -23,6 +23,19 @@ it('portals the menu out of its scrolling container, selects a revision and retu
   expect(screen.queryByRole('listbox')).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
+it.each(['native', 'aria'])('opens inside the owning %s modal so its focused search stays accessible', async kind => {
+  const picker = <div style={{ overflow: 'auto' }}><Harness searchable /></div>;
+  render(kind === 'native' ? <dialog open>{picker}</dialog> : <div role="dialog" aria-modal="true">{picker}</div>);
+  const modal = screen.getByRole('dialog');
+  fireEvent.keyDown(within(modal).getByRole('button'), { key: 'ArrowDown' });
+  const menu = within(modal).getByRole('listbox');
+  expect(menu.parentElement).toBe(modal);
+  const search = within(menu).getByRole('textbox');
+  await waitFor(() => expect(document.activeElement).toBe(search));
+  fireEvent.change(search, { target: { value: 'revision 2' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(within(modal).getByRole('button').textContent).toBe('Missing details · revision 2');
+});
 it('moves one row per key in a searchable menu, skipping disabled choices', async () => {
   render(<Harness searchable />);
   const trigger = screen.getByRole('button', { name: 'Shared scenario' });
@@ -45,6 +58,23 @@ it('filters longer lists and keeps Escape inside the picker rather than closing 
   fireEvent.change(search, { target: { value: 'no match' } }); expect(screen.getByText('No matches')).toBeTruthy();
   fireEvent.keyDown(search, { key: 'Escape' });
   expect(parentEscape).not.toHaveBeenCalled(); expect(screen.queryByRole('listbox')).toBeNull();
+});
+it('uses the first Escape to close the menu and the second to dismiss its modal', async () => {
+  function Dialog() {
+    const [open, setOpen] = useState(true);
+    return open ? <div role="dialog" aria-modal="true" onKeyDown={event => {
+      if (event.key === 'Escape') setOpen(false);
+    }}><Harness searchable /></div> : null;
+  }
+  render(<Dialog />);
+  const modal = screen.getByRole('dialog');
+  const trigger = within(modal).getByRole('button');
+  fireEvent.click(trigger);
+  fireEvent.keyDown(within(modal).getByRole('textbox'), { key: 'Escape' });
+  expect(within(modal).queryByRole('listbox')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('keeps validation, help text, blur tracking and the field label on the focusable trigger', () => {
   const blur = vi.fn();

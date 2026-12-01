@@ -298,7 +298,7 @@ export function PopoverPicklist<T extends string>({
       // Resume the form's tab order from the trigger. The close effect must
       // not pull focus back after the browser (or dialog) advances it.
       restoreFocusRef.current = false;
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
       setOpen(false);
     }
   };
@@ -475,7 +475,8 @@ export function PopoverPicklist<T extends string>({
             </div>
           )}
         </div>,
-        document.body
+        // Keep the focused menu within its owning modal.
+        triggerRef.current?.closest('dialog[open], [role="dialog"][aria-modal="true"]') ?? document.body
       )}
     </>
   );

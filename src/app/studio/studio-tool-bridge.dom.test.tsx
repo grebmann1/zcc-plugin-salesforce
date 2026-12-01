@@ -225,6 +225,16 @@ describe('studio-tool-bridge', () => {
 });
 
 describe('StudioPanelTool', () => {
+  it('detaches a retained inactive tab and reconnects its existing tool node when selected', () => {
+    const ui = render(<StudioPanelTool tool="preview" title="Preview" projectId="p1" />);
+    const slot = ui.container.querySelector('.sf-panel-tool-slot')!;
+    const node = slot.firstElementChild;
+    expect(node).toBeTruthy();
+    ui.rerender(<StudioPanelTool tool="preview" title="Preview" projectId="p1" active={false} />);
+    expect(slot.childElementCount).toBe(0);
+    ui.rerender(<StudioPanelTool tool="preview" title="Preview" projectId="p1" active />);
+    expect(slot.firstElementChild).toBe(node);
+  });
   it('shows an empty state until Studio renders the tool, then hosts its node', () => {
     render(<StudioPanelTool tool="comments" title="Comments" projectId="p1" />);
     expect(screen.getByText('Comments needs Agent Script Studio')).toBeTruthy();

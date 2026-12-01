@@ -149,11 +149,11 @@ describe('salesforce plugin contract', () => {
     expect(server).not.toContain('./src/');
   });
 
-  it('offers Studio tools on both Salesforce routes without exposing them on other pages', () => {
+  it('offers Studio tools on every Salesforce route that embeds the Studio', () => {
     const actions = collectTestPluginApp(app, 'salesforce').threadPanelActions.filter(row => row.id.startsWith('studio-'));
     expect(actions.length).toBeGreaterThan(0);
     for (const action of actions) {
-      for (const page of ['salesforce', 'orgs']) {
+      for (const page of ['salesforce', 'orgs', 'fde']) {
         expect(threadPanelActionMatchesScope(action, 'plugin-page', { pluginId: 'salesforce', page })).toBe(true);
         expect(threadPanelActionMatchesScope(action, 'plugin-page', { pluginId: 'another-plugin', page })).toBe(false);
       }
@@ -176,13 +176,16 @@ describe('salesforce plugin contract', () => {
     // Builder tools also work independently beside threads; legacy Studio portals stay page-owned.
     for (const row of set.threadPanelActions.filter(row => row.id.startsWith('studio-'))) {
       expect(row).toMatchObject({ scopes: ['studio-agents', 'studio-graph', 'studio-preview', 'studio-test', 'studio-actions', 'studio-org-preview', 'studio-comments'].includes(row.id)
-        ? ['plugin-page'] : ['plugin-page', 'thread', 'agent-session'], pages: ['salesforce', 'orgs'], layout: 'flush', category: 'Agent Script Studio' });
+        ? ['plugin-page'] : ['plugin-page', 'thread', 'agent-session'], pages: ['salesforce', 'orgs', 'fde'], layout: 'flush', category: 'Agent Script Studio' });
     }
     expect(set.threadPanelActions.find(row => row.id === 'agent')).toMatchObject({ title: 'Agent', layout: 'flush', scopes: ['thread', 'agent-session'] });
     expect(set.threadPanelActions.find(row => row.id === 'preview')).toMatchObject({ title: 'Preview', layout: 'flush' });
     expect(set.newThreadPanelActions).toEqual([]);
     expect(set.navPanels).toMatchObject([
-      { id: 'orgs', title: 'Salesforce', icon: 'Cloud', placement: 'sidebar' }
+      { id: 'orgs', title: 'Salesforce', icon: 'Cloud', placement: 'sidebar' },
+      { id: 'sales', title: 'Sales', icon: 'BriefcaseBusiness', placement: 'unlisted' },
+      { id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' },
+      { id: 'fde', title: 'Salesforce FDE', icon: 'Wrench', placement: 'unlisted' },
     ]);
     expect(set.sidebarFooterActions).toMatchObject([{ id: 'orgs', title: 'Salesforce', icon: 'Cloud' }]);
     const footerToPanel = vi.fn();

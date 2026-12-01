@@ -1,6 +1,7 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { choosePicklistValue } from '../../test/picklist.js';
 import { AnalyticsView } from './AnalyticsView.js';
 
 afterEach(cleanup);
@@ -21,9 +22,9 @@ describe('AnalyticsView', () => {
     expect(screen.getByRole('cell', { name: 'Idle' })).toBeTruthy();
     expect(screen.getByText(/Version and environment: unavailable/)).toBeTruthy();
     expect(screen.getByRole('img', { name: /Sessions per day, 2 days/ })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'B' } });
+    choosePicklistValue(screen.getByRole('button', {name:'Agent'}), 'B');
     expect(screen.getByText('100.0%')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'Idle' } });
+    choosePicklistValue(screen.getByRole('button', {name:'Agent'}), 'Idle');
     expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(0);
     expect(screen.getByText('No sessions started in this window.')).toBeTruthy();
   });
@@ -51,7 +52,7 @@ describe('AnalyticsView', () => {
     const call = vi.fn(async () => ready());
     render(<AnalyticsView pluginId="salesforce" projectId="p" visible call={call as never} />);
     await screen.findByText('2.2%');
-    fireEvent.change(screen.getByLabelText('Period'), { target: { value: '30d' } });
+    choosePicklistValue(screen.getByRole('button', {name:'Period'}), '30d');
     await waitFor(() => expect(call).toHaveBeenLastCalledWith('salesforce', 'studio.analytics.overview', { projectId: 'p', period: '30d' }));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(call).toHaveBeenLastCalledWith('salesforce', 'studio.analytics.overview', { projectId: 'p', period: '30d', refresh: true }));

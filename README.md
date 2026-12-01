@@ -7,6 +7,18 @@ Install once and reuse the Salesforce CLI connection. Each project can select it
 own target org; native side panels can pin a separate target without changing that
 project. A project without a selection inherits the shared default.
 
+## Salesforce views
+
+Enable **Custom views** in **Settings → Experimental**. Open the **View** switcher in the Advanced title bar or the Basic conversation sidebar. On a phone, open the navigation drawer first. Select **Sales** or **Support** and choose a connected Salesforce org. Sales opens on Today with the connected user’s accounts and open opportunities. Use **All visible records** to include shared records in the account tree, pipeline, and account list. Each Sales view remembers its own record scope. Today groups Salesforce event starts and open opportunity close dates into a seven-day agenda. Select a date to focus it, open an item to see its record, or jump from a quiet week to the next known opportunity close. Timed events use your local time. Support opens on My queue with escalated cases first. Search by subject, customer, or case number, or switch to a case queue or published Knowledge articles. Open a record to pin it, prepare a meeting, or draft a customer reply in a scoped Zana thread.
+
+In **Customize view → Available in Basic**, choose which Salesforce pages appear under **View shortcuts**. The starter shortcuts are Today for Sales, My queue for Support, and Project home for Salesforce FDE.
+
+**Customize view** lets you choose the connected org, home page, sidebar destinations, and record context. Use **Duplicate view** to keep two Sales views, for example one for account work and one that opens directly on the pipeline. Each copy can use its own org. Browsing records uses bounded reads against that connection.
+
+Select **Salesforce FDE** in the same switcher for forward deployed engineering. Choose a project on **Project home** to see its target org, then open **Agentforce Studio**, **Data**, **Apex & logs**, or **Deployments** from the sidebar. Each copy of the FDE view remembers its selected project and uses that project's target org. In **Customize view**, you can ask AI to make Agentforce Studio your home page or move Deployments higher in the sidebar. To combine FDE and sales work, open **Customize view** and add **Pipeline** or **Accounts and opportunities**. **Copy layout from** starts the editor with another view’s home, sidebar and pinned bots. Save the draft to apply it to this view.
+
+In the FDE sidebar, use the **+** beside **Machines** to connect a machine, or the **+** beside a machine name to add a project folder. To show, hide, or move the tree in a personal view, open **Customize view → Sidebar destinations → Machines and Projects**.
+
 ## Development and releases
 
 Node.js 22 or later is required. This repository builds without the Zana source checkout:

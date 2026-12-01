@@ -328,6 +328,75 @@ test('AgentScript windows: independent panels and assistants, main tabs, resourc
   expect(errors).toEqual([]);
 });
 
+test('Salesforce FDE opens the selected project tools and resumes its own view', async ({ app, home }) => {
+  const page = app.window;
+  await page.evaluate(() => window.cc.config.set({ customViewsEnabled: true }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await page.evaluate(async path => {
+    const added = await window.cc.projects.add(path);
+    if (!added.ok) throw Error(added.message);
+    return added.value.id;
+  }, join(home, 'dx'));
+  await page.evaluate(() => window.cc.pluginApps.setSettings('salesforce', { defaultOrg: 'studio' }));
+  const switchToView = async (name: string) => {
+    await page.locator('.work-mode-switch > summary').click();
+    await page.getByRole('button', { name, exact: true }).click();
+  };
+  await switchToView('Salesforce FDE');
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/overview$/);
+  const rail = page.getByRole('navigation', { name: 'Salesforce FDE navigation' });
+  const machines = rail.getByTestId('sidebar-projects-heading');
+  await expect(machines).toBeVisible();
+  if (await machines.getAttribute('aria-expanded') === 'false') await machines.click();
+  await rail.getByRole('button', { name: /^Add project on / }).first().click();
+  await expect(page.getByRole('menuitem', { name: 'Add folder' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const setTreeVisible = async (visible: boolean) => {
+    await page.locator('.work-mode-switch > summary').click();
+    await page.getByRole('button', { name: 'Customize view', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: 'Customize view' });
+    await editor.getByRole('checkbox', { name: 'Show Machines and Projects in sidebar' }).setChecked(visible);
+    await editor.getByRole('button', { name: 'Save view' }).click();
+  };
+  await setTreeVisible(false);
+  await page.reload();
+  await expect(rail).toBeVisible();
+  await expect(machines).toHaveCount(0);
+  await setTreeVisible(true);
+  await expect(machines).toBeVisible();
+  const workbench = page.getByTestId('salesforce-workbench');
+  const projectPicker = page.getByRole('button', { name: 'Project', exact: true });
+  const org = workbench.getByTestId('salesforce-org-picker');
+  const orgName = workbench.locator('.sf-org-switcher-name');
+  await expectPicklistValue(projectPicker, projectId);
+  await expect(orgName).toHaveText('studio');
+  // Select a different target for this project in the fixture. The orgs are loopback only.
+  await selectPicklistValue(org, 'second');
+  await expect(orgName).toHaveText('second');
+
+  await rail.getByRole('button', { name: 'Agentforce Studio', exact: true }).click();
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/agentforce$/);
+  await expect(page.getByTestId('salesforce-agent-script-panel')).toBeVisible();
+  // The workbench launcher and FDE rail must navigate within the same view.
+  await selectSalesforceSection(workbench, 'data');
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/data$/);
+  await expect(workbench.getByRole('button', { name: 'Open Salesforce tools' })).toContainText('Data');
+  await rail.getByRole('button', { name: 'Deployments', exact: true }).click();
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/deployments$/);
+  await expect(workbench.getByRole('button', { name: 'Open Salesforce tools' })).toContainText('Deployments');
+  await expectPicklistValue(projectPicker, projectId);
+  await expect(orgName).toHaveText('second');
+
+  await switchToView('Sales');
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/sales\/today$/);
+  await expect(page.getByTestId('sidebar-projects-heading')).toHaveCount(0);
+  await switchToView('Engineering');
+  await expect(rail).toHaveCount(0);
+  await switchToView('Salesforce FDE');
+  await expect(page).toHaveURL(/\/plugins\/salesforce\/fde\/deployments$/);
+  await expect(orgName).toHaveText('second');
+});
+
 test('Salesforce hub: project tools, recent agents, themes, narrow layout and Studio window', async ({ app, home }, testInfo) => {
   const { window: main, electron } = app;
   await main.setViewportSize({ width: 1440, height: 900 });
