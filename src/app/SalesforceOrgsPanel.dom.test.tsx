@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { useState } from 'react';
-import { choosePicklistValue } from '../test/picklist.js';
+import { openPicklist, selectPicklistOption } from '../test/picklist.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SalesforceUiProvider } from './components/client.js';
@@ -43,6 +43,10 @@ function Hub({ initialPath = '', fde }: { initialPath?: string; fde?: string }) 
   </SalesforceUiProvider>;
 }
 const mount = (initialPath = '') => render(<Hub initialPath={initialPath} />);
+function chooseDraftProject() {
+  return selectPicklistOption(screen.getByRole('button', { name: 'Project' }), 'Drafts');
+}
+
 function HubProjectProbe() {
   return <output data-testid="hub-studio-project">{useHubStudioProject() ?? 'unbound'}</output>;
 }
@@ -53,7 +57,7 @@ describe('Salesforce hub', () => {
     const hub = mount();
     await screen.findByRole('button', { name: 'Open Studio', exact: true });
     expect(navigate.setPanelScope).toHaveBeenLastCalledWith({ id: 'sf/Agents', projectId: 'sf' });
-    choosePicklistValue(screen.getByRole('button', { name: 'Project' }), 'draft');
+    await chooseDraftProject();
     expect(navigate.setPanelScope).toHaveBeenLastCalledWith({ id: expect.stringMatching(/^draft\//), projectId: 'draft' });
     // The Studio names its own file scope; the hub releases its own first.
     fireEvent.click(screen.getByRole('button', { name: 'Open Studio', exact: true }));
@@ -74,7 +78,7 @@ describe('Salesforce hub', () => {
     const hub = mount('agentforce');
     await screen.findByTestId('workbench');
     expect(screen.getByTestId('hub-studio-project').textContent).toBe('sf');
-    choosePicklistValue(screen.getByRole('button', { name: 'Project' }), 'draft');
+    await chooseDraftProject();
     expect(screen.getByTestId('hub-studio-project').textContent).toBe('draft');
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Deployments' }));
     expect(screen.getByTestId('hub-studio-project').textContent).toBe('unbound');
@@ -88,9 +92,12 @@ describe('Salesforce hub', () => {
 
   it('opens tools within Salesforce and keeps their project context explicit', async () => {
     mount();
-    const select = await screen.findByRole('button', { name: 'Project' }) as HTMLSelectElement;
+    const select = await screen.findByRole('button', { name: 'Project' });
     expect(select.textContent).toBe(projects[0].name);
-    fireEvent.click(select); expect(document.querySelector('[role=listbox]')?.textContent).toContain('Salesforce projects'); expect(document.querySelector('[role=listbox]')?.textContent).toContain('Other projects'); fireEvent.click(select);
+    const menu = await openPicklist(select);
+    expect(menu.textContent).toContain('Salesforce projects');
+    expect(menu.textContent).toContain('Other projects');
+    fireEvent.click(select);
     expect(screen.getByTestId('salesforce-hub-target').textContent).toBe('Target dev');
     expect(screen.getByTestId('org-picker')).toBeTruthy();
 
@@ -101,7 +108,7 @@ describe('Salesforce hub', () => {
     expect(navigate.toProject).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Salesforce home' }));
 
-    choosePicklistValue(screen.getByRole('button', { name: 'Project' }), 'draft');
+    await chooseDraftProject();
     expect(screen.getByTestId('salesforce-hub-target').textContent).toBe('Uses the shared default org · drafts only, no DX project');
     expect(localStorage.getItem('salesforce:hub:project')).toBe('draft');
     fireEvent.click(screen.getByRole('button', { name: /Data/ }));
@@ -112,9 +119,8 @@ describe('Salesforce hub', () => {
 
   it.each(['overview', 'data', 'apex', 'deployments', 'agentforce'])('opens the %s route directly and switches projects without leaving Salesforce', async view => {
     mount(view);
-    const picker = await screen.findByRole('button', { name: 'Project' });
-    expect(screen.getByTestId('workbench').dataset).toMatchObject({ project: 'sf', view });
-    choosePicklistValue(picker, 'draft');
+    expect((await screen.findByTestId('workbench')).dataset).toMatchObject({ project: 'sf', view });
+    await chooseDraftProject();
     expect(screen.getByTestId('workbench').dataset).toMatchObject({ project: 'draft', view });
     expect(navigate.toProject).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Deployments' }));
@@ -211,7 +217,9 @@ describe('Salesforce hub', () => {
     call.mockImplementation(async () => ({ ok: true, projects: [projects[2]] }));
     mount();
     const select = await screen.findByRole('button', { name: 'Project' });
-    fireEvent.click(select); expect(document.querySelectorAll('.launch-model-picker-group-label')).toHaveLength(0); fireEvent.click(select);
+    const menu = await openPicklist(select);
+    expect(menu.querySelectorAll('.launch-model-picker-group-label')).toHaveLength(0);
+    fireEvent.click(select);
     cleanup();
 
     call.mockImplementationOnce(async () => ({ ok: false, error: 'Projects unavailable.' }));
@@ -235,7 +243,7 @@ describe('Salesforce FDE', () => {
     recordRecentAgent('draft', 'force-app/Recent.agent');
     const { rerender } = render(<Hub initialPath="overview" fde="salesforce/fde" />);
     await screen.findByTestId('workbench');
-    choosePicklistValue(screen.getByRole('button', { name: 'Project' }), 'draft');
+    await chooseDraftProject();
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Deployments' }));
     expect(navigate.toPluginPanel).toHaveBeenLastCalledWith('fde', { subPath: 'deployments' });
     expect(screen.getByTestId('workbench').dataset).toMatchObject({ project: 'draft', view: 'deployments' });

@@ -11,10 +11,25 @@ export function choosePicklistValue(trigger: HTMLElement, value: string) {
   flushSync(() => fireEvent.click(option));
 }
 
-export async function findPicklistOption(trigger: HTMLElement, name: string) {
+/** A picker mounted after an RPC can commit its portaled menu after the click returns. */
+export async function openPicklist(trigger: HTMLElement) {
   await waitFor(() => { if (trigger.matches(':disabled')) throw Error('Picker is loading'); });
-  flushSync(() => fireEvent.click(trigger));
-  const menu = trigger.ownerDocument.getElementById(trigger.getAttribute('aria-controls')!)!;
+  fireEvent.click(trigger);
+  return waitFor(() => {
+    const id = trigger.getAttribute('aria-controls');
+    const menu = id && trigger.ownerDocument.getElementById(id);
+    if (!menu) throw Error(`Picklist ${trigger.getAttribute('aria-label')} did not open`);
+    return menu;
+  });
+}
+
+export async function selectPicklistOption(trigger: HTMLElement, name: string) {
+  const menu = await openPicklist(trigger);
+  fireEvent.click(await within(menu).findByRole('option', { name }));
+}
+
+export async function findPicklistOption(trigger: HTMLElement, name: string) {
+  const menu = await openPicklist(trigger);
   const option = await within(menu).findByRole('option', { name });
   flushSync(() => fireEvent.click(trigger));
   return option;

@@ -29,7 +29,8 @@ describe('bundled Flow visualization', () => {
     const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p', name: 'Disposable', path: project }] });
     try {
       await plugin(zcc);
-      const args = { projectId: 'p', target: 'flow://RefreshAcceptance', origin: 'project', visualize: true };
+      // Pin the request context so local Flow reads never enumerate the developer's Salesforce orgs.
+      const args = { projectId: 'p', orgAlias: 'offline-flow-fixture', target: 'flow://RefreshAcceptance', origin: 'project', visualize: true };
       const first: any = await harness.callRpc('agentActions.source', args);
       expect(first).toMatchObject({ ok: true, data: { status: 'ready', visualization: {
         fileName: 'RefreshAcceptance.flow-meta.xml', data: { label: 'Check return', nodes: expect.arrayContaining([
