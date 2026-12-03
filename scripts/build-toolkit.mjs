@@ -24,17 +24,20 @@ export function patchCodeAnalyzerProbe(source) {
 
 /** Keep the SDK's import.meta.url assets separate from the host's server bundle. */
 export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-runtime')) {
-  const tarball = await readFile(join(pluginRoot, 'vendor/sf-agentic-tools-0.2.0.tgz'));
   const manifest = JSON.parse(await readFile(join(pluginRoot, 'vendor/release-manifest.json'), 'utf8'));
-  if (createHash('sha256').update(tarball).digest('hex') !== manifest.assets.find(a => a.name.endsWith('.tgz')).sha256) throw Error('Toolkit release integrity mismatch');
+  const packageRoot = dirname(require.resolve('sf-agentic-tools/package.json'));
+  const installedVersion = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8')).version;
+  if (installedVersion !== manifest.version) throw Error(`Installed toolkit ${installedVersion} differs from release ${manifest.version}`);
+  const archive = `sf-agentic-tools-${manifest.version}.tgz`;
+  const tarball = await readFile(join(pluginRoot, 'vendor', archive));
+  if (createHash('sha256').update(tarball).digest('hex') !== manifest.assets.find(a => a.name === archive)?.sha256) throw Error('Toolkit release integrity mismatch');
   const catalog = await readFile(join(pluginRoot, 'vendor/catalog.json'));
   if (createHash('sha256').update(catalog).digest('hex') !== manifest.assets.find(a => a.name.endsWith('-catalog.json')).sha256) throw Error('Toolkit catalog integrity mismatch');
   const lockHash = createHash('sha256').update(await readFile(join(pluginRoot, 'package-lock.json'))).digest('hex');
-  const stamp = `${manifest.sourceCommit}:${lockHash}:9`;
+  const stamp = `${manifest.sourceCommit}:${lockHash}:10`;
   if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp && await stat(join(output, 'sdk.mjs')).catch(() => null)) return;
   const stage = `${output}.stage-${randomUUID()}`;
   await mkdir(stage, { recursive: true });
-  const packageRoot = dirname(require.resolve('sf-agentic-tools/package.json'));
   const resourcePackages = new Map();
   const esbuild = createRequire(require.resolve('vite/package.json'))('esbuild');
   try {
@@ -56,6 +59,19 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
               // plugin. Offline hosts and private certificate chains then time
               // out even when Code Analyzer is already installed and ready.
               return { contents: patchCodeAnalyzerProbe(source), loader: 'js' };
+            }
+            if (args.path.endsWith('/proxy-agent-negotiate/dist/index.js')) {
+              // The release has no platform-specific Kerberos addon. Preserve the
+              // proxy agent's missing-peer error if a proxy requests Negotiate.
+              const optionalPeer = "await import('kerberos')";
+              if (!source.includes(optionalPeer)) throw Error('Toolkit optional Kerberos import changed');
+              return { contents: source.replace(optionalPeer, 'await Promise.reject(new Error("Optional Kerberos addon is unavailable"))'), loader: 'js' };
+            }
+            if (args.path.startsWith(packageRoot + '/') && source.includes('var require2 = createRequire(import.meta.url);')) {
+              // The standalone SDK loads the SOQL parser and validator with
+              // createRequire. Expose their literal imports to esbuild.
+              source = source.replace(/\brequire2\(("(?:@salesforce\/soql-common|@salesforce\/soql-language-server\/lib\/validator|vscode-languageserver-textdocument)")\)/g, 'require($1)');
+              return { contents: source, loader: 'js' };
             }
             if (args.path.startsWith(packageRoot + '/') && source.includes('import(AGENTFORCE_SDK_PACKAGE)')) {
               // This computed import evades esbuild's dependency graph and

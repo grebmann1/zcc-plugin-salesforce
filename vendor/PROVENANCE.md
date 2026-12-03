@@ -6,4 +6,4 @@ Local UI compatibility patch (2026-11-05): `popover-picklist.tsx` accepts bounde
 
 Local UI compatibility patch (2026-11-29): the click and keyboard menu opens inside its nearest modal dialog so the form can still receive focus. The portal target and scroll-preserving Tab behavior are backported from the Zana host’s `packages/ui/src/popover-picklist.tsx`, Git blob `2a34741ef49be1f0fa49343f17e90d93810d93c0`, and covered by the same picker tests.
 
-AGENTSCRIPT_LICENSE.txt preserves the Apache 2.0 license supplied by the pinned @sf-agentscript/agentforce 2.10.38 dependency. The compiled distribution includes it alongside the plugin NOTICE and the bundled toolkit/visualizer notices.
+AGENTSCRIPT_LICENSE.txt preserves the Apache 2.0 license supplied by the pinned @sf-agentscript/agentforce 2.16.5 dependency. The compiled distribution includes it alongside the plugin NOTICE and the bundled toolkit/visualizer notices.

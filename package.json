@@ -1,13 +1,13 @@
 {
   "name": "@zcc-ext/salesforce",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "description": "Salesforce project workbench for ZCC: connected orgs, SOQL, Apex, deployments, Agentforce, and reusable native side panels.",
   "engines": {
     "zcc": ">=2.5.0",
     "zccPluginSdk": ">=0.1.0",
-    "node": ">=22"
+    "node": ">=22.19"
   },
   "scripts": {
     "build": "node --import tsx scripts/build-app.mjs",
@@ -46,17 +46,17 @@
     "@salesforce/metadata-core-sdk": "1.7.0",
     "@salesforce/metadata-plugins": "1.11.0",
     "@salesforce/metadata-visualizer-web": "1.7.0",
-    "@sf-agentscript/agentforce": "2.10.38",
-    "@sf-agentscript/lsp": "2.6.33",
-    "@sf-agentscript/monaco": "2.4.39",
-    "@sf-agentscript/parser": "4.0.19",
+    "@sf-agentscript/agentforce": "2.16.5",
+    "@sf-agentscript/lsp": "2.11.26",
+    "@sf-agentscript/monaco": "2.5.8",
+    "@sf-agentscript/parser": "4.0.34",
     "@xyflow/react": "^12.10.0",
     "@zana-ai/zcc-plugin-sdk": "file:vendor/zana-ai-zcc-plugin-sdk-0.1.0.tgz",
     "@zana-ai/zcc-ui": "file:vendor/zcc-ui",
-    "fast-xml-parser": "5.11.1",
+    "fast-xml-parser": "5.12.1",
     "lucide-react": "^1.47.0",
     "monaco-editor": "^0.54.0",
-    "sf-agentic-tools": "file:vendor/sf-agentic-tools-0.2.0.tgz",
+    "sf-agentic-tools": "file:vendor/sf-agentic-tools-0.2.1.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {

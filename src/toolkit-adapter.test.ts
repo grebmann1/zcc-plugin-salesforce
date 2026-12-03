@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SalesforceToolkitAdapter, providerTools, toolkitNativeSchema, toolProvider } from '../lib/toolkit-adapter.js';
 import type { SalesforceSdk } from '../lib/sdk-contract.js';
 import type { SalesforceToolProvider, ToolkitRuntime } from '../lib/tool-provider-contract.js';
+import toolkitRelease from '../vendor/release-manifest.json';
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const fn of cleanups.splice(0).reverse()) await fn(); });
 async function setup(executionWorkspace?: (name: string, workspace: string) => string | Promise<string>) {
@@ -46,7 +47,9 @@ describe('provider boundary', () => {
   });
   it('discovers without loading SDK; built-in mode refuses stale calls', async () => {
     const f = await setup();
-    expect((await f.adapter.catalog()).tools).toHaveLength(21);
+    const catalog = await f.adapter.catalog();
+    expect(catalog.tools).toHaveLength(21);
+    expect(catalog.version).toBe(toolkitRelease.version);
     expect(await f.adapter.describe('sf_soql')).toMatchObject({ ok: true, actions: { 'query.run': { available: true } } });
     expect(await f.adapter.describe('bad')).toMatchObject({ code: 'unknown_tool' });
     f.setMode('builtin'); expect(await f.adapter.invoke('sf_flow', {}, ctx)).toMatchObject({ code: 'provider_disabled' });

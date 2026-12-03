@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import catalog from '../vendor/catalog.json';
+import toolkitRelease from '../vendor/release-manifest.json';
 import type { SalesforceSdk } from './sdk-contract.js';
 import type { SalesforceToolCallContext, SalesforceToolProvider, ToolkitDescription, ToolkitRuntime } from './tool-provider-contract.js';
 import { jsonPreview } from './preview-json.js';
@@ -51,7 +52,7 @@ export class SalesforceToolkitAdapter {
   }) {}
 
   async catalog() {
-    return { ok: true, provider: await this.deps.provider(), version: '0.2.0', tools: descriptions.map(({ name, description }) => ({ name, description })) };
+    return { ok: true, provider: await this.deps.provider(), version: toolkitRelease.version, tools: descriptions.map(({ name, description }) => ({ name, description })) };
   }
   async describe(name: string) {
     const item = descriptions.find(item => item.name === name);

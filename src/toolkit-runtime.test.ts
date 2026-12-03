@@ -14,6 +14,21 @@ it('executes real SDK with packaged assets outside the source tree and reads evi
   const workspace = join(dir, 'project'); await mkdir(workspace);
   await writeFile(join(workspace, 'broken.js'), 'import { LightningElement } from "lwc"; export default class Bad extends LightningElement { render( }');
   await writeFile(join(workspace, 'Example.agent'), AGENT_SCRIPT_EXAMPLES[0].source);
+  await writeFile(join(workspace, 'Voice.agent'), `config:
+  agent_name: "Voice"
+system:
+  instructions: "Help"
+modality voice:
+  outbound:
+    persona_id: "example_persona"
+    model:
+      id: "eleven_flash_v2"
+  additional_configs:
+    endpointing_config:
+      max_wait_time_ms: 1000
+start_agent main:
+  description: "Main"
+`);
   const load = toolkitRuntimeLoader(pathToFileURL(join(dir, 'server.mjs')).href);
   const runtime = await load(); expect(await load()).toBe(runtime);
   const options = { workspace, artifactDir: join(dir, 'evidence'), allowEffects: false, signal: new AbortController().signal, timeoutMs: 60_000 };
@@ -21,7 +36,9 @@ it('executes real SDK with packaged assets outside the source tree and reads evi
     ['sf_flow', { action: 'quality.rules' }], ['code_analyzer', { action: 'recipes' }],
     ['sf_metadata', { action: 'manifest', metadata: [{ type: 'ApexClass', fullName: 'Example' }] }],
     ['sf_lwc', { action: 'file.diagnose', file: 'broken.js' }],
+    ['sf_soql', { action: 'lsp.status' }],
     ['agentscript_authoring', { verb: 'compile', mode: 'check', agent_file: 'Example.agent' }],
+    ['agentscript_authoring', { verb: 'compile', mode: 'check', agent_file: 'Voice.agent' }],
     ['data360_discover', { action: 'actions.search', params: { query: 'segment', limit: 5 } }]
   ] as const) {
     const result = await runtime.executeTool(name, input, options);
