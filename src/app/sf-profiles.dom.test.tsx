@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choosePicklistValue } from '../test/picklist.js';
+import { choosePicklistValue, selectPicklistOption } from '../test/picklist.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './SalesWorkMode.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './SupportWorkMode.js';
 import { ProfileOrgPicker } from './ProfileOrgPicker.js';
@@ -74,7 +74,7 @@ describe('Salesforce profile surfaces', () => {
     render(<SupportWorkMode {...props} subPath={'queue~'+org.id}/>);
     fireEvent.click(await screen.findByRole('button', { name: 'Router offline' }));
     go('support','case~'+org.id+'~'+issue.id);
-    choosePicklistValue(screen.getByRole('button', { name: 'Case queue' }), group.id);
+    await selectPicklistOption(screen.getByRole('button', { name: 'Case queue' }), group.name);
     go('support','queue~'+org.id+'~'+group.id);
     fireEvent.change(screen.getByLabelText('Search cases'),{target:{value:'missing'}});
     expect(screen.getByText('No cases match your search.')).toBeTruthy();
@@ -182,7 +182,7 @@ describe('Salesforce profile surfaces', () => {
 
     await screen.findByRole('heading', {name:row.name});
     expect(screen.getByRole('button', {name:row.name, current:'page'})).toBeTruthy();
-    expect(nav.setPanelScope).toHaveBeenCalledWith({id:canonical});
+    await waitFor(() => expect(nav.setPanelScope).toHaveBeenCalledWith({id:canonical}));
     expect(nav.setPageContext).toHaveBeenCalledWith({title:row.name,resourceId:canonical,view:canonical,mention:{providerId:'crm-record',itemId:canonical}});
     click('New thread');
     expect(nav.openPanelAgent).toHaveBeenCalledWith(expect.objectContaining({draft:expect.objectContaining({view:canonical})}));

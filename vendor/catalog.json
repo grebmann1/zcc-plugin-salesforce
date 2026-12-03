@@ -2160,7 +2160,7 @@
       "guidance": [
         "Use sf_flow before generic XML reasoning for Flow metadata; the calling harness's file tools own source edits.",
         "Pass target_org to sf_flow author.plan when custom fields, actions, or subflow contracts must be grounded before authoring; omitted targets keep planning local.",
-        "Use sf_flow diagnose.file before validate.check; check-only validation never deploys or activates a Flow.",
+        "Use sf_flow diagnose.file before validate.check. Check activation_ready for the check-only result of an Active copy after the exact source passes.",
         "Use sf_flow fix.apply only with a current fix_id and source_version returned by diagnose.file; stale or unsupported fixes are refused.",
         "Use sf_flow lifecycle.status for canonical REST lifecycle evidence; do not delegate FlowDefinitionView lifecycle verification to generic SOQL guessing.",
         "Use sf_flow deploy.activate for one exact local Flow file, sf_flow lifecycle.activate for one exact existing version, and sf_flow lifecycle.deactivate for deterministic deactivation. Mutations require explicit target_org and allow_mutation=true, remain subject to per-call effect authorization, and refuse production or unknown orgs.",
