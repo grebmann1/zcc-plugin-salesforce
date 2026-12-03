@@ -34,7 +34,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
   const catalog = await readFile(join(pluginRoot, 'vendor/catalog.json'));
   if (createHash('sha256').update(catalog).digest('hex') !== manifest.assets.find(a => a.name.endsWith('-catalog.json')).sha256) throw Error('Toolkit catalog integrity mismatch');
   const lockHash = createHash('sha256').update(await readFile(join(pluginRoot, 'package-lock.json'))).digest('hex');
-  const stamp = `${manifest.sourceCommit}:${lockHash}:10`;
+  const stamp = `${manifest.sourceCommit}:${lockHash}:11`;
   if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp && await stat(join(output, 'sdk.mjs')).catch(() => null)) return;
   const stage = `${output}.stage-${randomUUID()}`;
   await mkdir(stage, { recursive: true });
@@ -61,11 +61,14 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
               return { contents: patchCodeAnalyzerProbe(source), loader: 'js' };
             }
             if (args.path.endsWith('/proxy-agent-negotiate/dist/index.js')) {
-              // The release has no platform-specific Kerberos addon. Preserve the
-              // proxy agent's missing-peer error if a proxy requests Negotiate.
+              // Only the Negotiate callback loads this native peer. Route that
+              // callback through its existing missing-peer handler with a plugin-specific hint.
               const optionalPeer = "await import('kerberos')";
-              if (!source.includes(optionalPeer)) throw Error('Toolkit optional Kerberos import changed');
-              return { contents: source.replace(optionalPeer, 'await Promise.reject(new Error("Optional Kerberos addon is unavailable"))'), loader: 'js' };
+              const installHint = 'Install it with: npm install kerberos';
+              if (!source.includes(optionalPeer) || !source.includes(installHint)) throw Error('Toolkit optional Kerberos import changed');
+              source = source.replace(optionalPeer, 'await Promise.reject()')
+                .replace(installHint, 'The compiled Salesforce plugin does not include this native addon.');
+              return { contents: source, loader: 'js' };
             }
             if (args.path.startsWith(packageRoot + '/') && source.includes('var require2 = createRequire(import.meta.url);')) {
               // The standalone SDK loads the SOQL parser and validator with
