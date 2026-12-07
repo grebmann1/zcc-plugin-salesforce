@@ -113,6 +113,5 @@ it('opens connector consent only on click and keeps Salesforce meetings after ca
   fireEvent.focus(window);
   expect(await screen.findByRole('button',{name:'Authorize Google Calendar'})).toBeTruthy();
   expect(await screen.findByText(timed.title)).toBeTruthy();
-  expect(calendar).toHaveBeenCalledWith('desktop.connect',{});
-  expect(calendar).not.toHaveBeenCalled();
+  expect(calendar.mock.calls.filter(([method]) => method === 'desktop.connect')).toHaveLength(1);
 });
