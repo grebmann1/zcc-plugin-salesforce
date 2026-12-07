@@ -5,8 +5,9 @@ import { SalesAgenda, localDay, useToday } from './SalesAgenda.js';
 import type { SalesOpportunity } from '../../lib/sales-view.js';
 import type { AgendaItem } from '../../lib/sales-agenda.js';
 
-const {rpc,calendar,nativeCalendar} = vi.hoisted(() => ({rpc:vi.fn(), calendar:vi.fn(), nativeCalendar:vi.fn()}));
-vi.mock('@zana-ai/zcc-plugin-sdk/app',()=>({callPluginRpc:(id:string, ...args:unknown[])=>id === 'google-calendar' ? (nativeCalendar(...args) ?? Promise.reject(new Error('unknown rpc'))) : id === 'enterprise-integrations' ? (calendar(...args) ?? Promise.resolve({state:'connected',items:[],more:false})) : rpc(id,...args)}));
+const {rpc,calendar} = vi.hoisted(() => ({rpc:vi.fn(), calendar:vi.fn()}));
+vi.mock('@zana-ai/zcc-plugin-sdk/app',()=>({callPluginRpc:(id:string, ...args:unknown[])=>id === 'zana-google-connector' ?
+  (calendar(...args) ?? Promise.resolve({state:'connected',items:[],more:false})) : rpc(id,...args)}));
 const org = {id:'00D000000000001AAA',label:'Raccoon',origin:'https://crm.example.test'};
 const today = '2026-03-06';
 const props = {pluginId:'salesforce',org,today,scope:'mine' as const,opportunities:[] as SalesOpportunity[],openDeal:vi.fn()};
@@ -69,10 +70,10 @@ describe('Sales agenda day navigation',()=>{
 
 it('opens connector setup and preserves Salesforce entries', async () => {
   rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
-  calendar.mockRejectedValue(new Error('unknown rpc enterprise-integrations.calendarAgenda'));
+  calendar.mockRejectedValue(new Error('unknown rpc zana-google-connector.desktop.calendarAgenda'));
   render(<SalesAgenda {...props}/>);
-  const link=await screen.findByRole('link',{name:/Connect Google Calendar/});
-  expect(link.getAttribute('href')).toBe('/extensions/plugins/enterprise-integrations');
+  const link=await screen.findByRole('link',{name:/Find Zana Google Connector/});
+  expect(link.getAttribute('href')).toBe('/extensions/plugins');
   expect(screen.getByText(timed.title)).toBeTruthy();
 });
 it('sorts Google and Salesforce meetings, including a multi-day event that began before the week', async () => {
@@ -90,20 +91,28 @@ it('offers reconnect on expiry and reports a failed read separately from an empt
   calendar.mockResolvedValueOnce({state:'unavailable'}).mockResolvedValueOnce({state:'expired'});
   render(<SalesAgenda {...props}/>);
   fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
-  expect((await screen.findByRole('link',{name:/Reconnect Google Calendar/})).getAttribute('href')).toContain('/settings/plugins/enterprise-integrations');
+  expect(await screen.findByRole('button',{name:/Reconnect Google Calendar/})).toBeTruthy();
   expect(screen.queryByText('Nothing scheduled for these seven days')).toBeNull();
 });
 
 it('can connect Google Calendar before choosing a Salesforce org',async()=>{
   calendar.mockResolvedValue({state:'disconnected'});
   render(<SalesAgenda {...props} org={undefined}/>);
-  expect(await screen.findByRole('link',{name:/Connect Google Calendar/})).toBeTruthy();
+  expect(await screen.findByRole('button',{name:/Authorize Google Calendar/})).toBeTruthy();
   expect(rpc).not.toHaveBeenCalled();
 });
 
-it('routes the signed-in account to the bundled Calendar connector', async () => {
-  nativeCalendar.mockResolvedValue({state:'disconnected'});
-  render(<SalesAgenda {...props} org={undefined}/>);
-  expect((await screen.findByRole('link',{name:/Connect Google Calendar/})).getAttribute('href')).toBe('/settings/plugins/google-calendar?area=plugin');
+it('opens connector consent only on click and keeps Salesforce meetings after cancellation', async () => {
+  calendar.mockImplementation((method:string) => Promise.resolve({state:method === 'desktop.connect' ? 'opened' : 'disconnected'}));
+  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
+  render(<SalesAgenda {...props}/>);
+  const authorize = await screen.findByRole('button',{name:'Authorize Google Calendar'});
+  expect(calendar).not.toHaveBeenCalledWith('desktop.connect',{});
+  fireEvent.click(authorize);
+  expect(await screen.findByText(/Finish authorization/)).toBeTruthy();
+  fireEvent.focus(window);
+  expect(await screen.findByRole('button',{name:'Authorize Google Calendar'})).toBeTruthy();
+  expect(await screen.findByText(timed.title)).toBeTruthy();
+  expect(calendar).toHaveBeenCalledWith('desktop.connect',{});
   expect(calendar).not.toHaveBeenCalled();
 });

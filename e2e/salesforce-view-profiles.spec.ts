@@ -89,12 +89,16 @@ test('Sales agenda offers Google Calendar setup beside Salesforce meetings', asy
   await selectPicklistValue(page.getByRole('button',{name:'Salesforce org',exact:true}), {label:'crm-fixture'});
   const agenda = page.getByRole('region',{name:'Sales agenda'});
   await expect(agenda.getByText('Discovery workshop')).toBeVisible();
-  const setup = agenda.getByRole('link',{name:/Connect Google Calendar/});
-  await expect(setup).toBeVisible();
   const native = await page.evaluate(async () =>
-    (await window.cc.pluginApps.list()).some(plugin => plugin.id === 'google-calendar' && plugin.enabled));
-  await setup.click();
-  await expect(page).toHaveURL(native ? /settings\/plugins\/google-calendar/ : /extensions\/plugins\/enterprise-integrations/);
+    (await window.cc.pluginApps.list()).some(plugin => plugin.id === 'zana-google-connector' && plugin.enabled));
+  if (native) {
+    await expect(agenda.getByRole('button',{name:'Authorize Google Calendar'})).toBeEnabled();
+    await expect(agenda.getByText('Discovery workshop')).toBeVisible();
+  } else {
+    const setup = agenda.getByRole('link',{name:/Find Zana Google Connector/});
+    await setup.click();
+    await expect(page).toHaveURL(/extensions\/plugins\/?$/);
+  }
 });
 
 test('salesforce view profiles pin deal and case identities through the packaged plugin', async ({ app }) => {

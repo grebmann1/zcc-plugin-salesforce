@@ -55,7 +55,7 @@ export function SalesAgenda({ pluginId, org, today, scope, opportunities, openDe
   const { value, busy, error } = useProfileRpc<SalesAgendaData>(pluginId, 'sales.agenda', org ? {
     orgId: connectionOf(org), scope, firstDay: localDay(first), start: first.getTime(), end: offsetDay(today, offset + 7).getTime(),
   } : null);
-  const { data: google, refresh } = useGoogleAgenda(first.getTime(), offsetDay(today, offset + 7).getTime());
+  const { data: google, refresh, authorize, authorizing, notice } = useGoogleAgenda(first.getTime(), offsetDay(today, offset + 7).getTime());
   type Row = { item: AgendaItem; google?: boolean };
   const entries = new Map<string, Row[]>();
   function add(day: string, row: Row) {
@@ -80,11 +80,13 @@ export function SalesAgenda({ pluginId, org, today, scope, opportunities, openDe
     const time = (row: Row) => row.item.kind === 'event' ? Date.parse(row.item.when) : row.item.kind === 'close' ? Infinity : -Infinity;
     return time(a) - time(b) || a.item.title.localeCompare(b.item.title);
   });
-  const setup = google.native ? '/settings/plugins/google-calendar?area=plugin' : google.state === 'missing' || google.state === 'update'
-    ? '/extensions/plugins/enterprise-integrations' : google.state === 'account' ? '/settings/plugins/enterprise-integrations?area=configuration&setting=calendarAccount' : '/settings/plugins/enterprise-integrations?area=plugin';
-  const connect = <a className="sf-sales-link" href={setup}><b className="sf-google-calendar-icon" aria-hidden="true">31</b>
-    {google.state === 'account' ? 'Set Google Calendar account' : google.state === 'expired' ? 'Reconnect Google Calendar' : google.state === 'disabled' ? 'Enable Google Calendar' : google.state === 'update' ? 'Update Google Calendar connector' : 'Connect Google Calendar'}</a>;
-  const needsSetup = ['missing', 'expired', 'account', 'disabled', 'disconnected', 'update'].includes(google.state);
+  const setup = '/settings/plugins/zana-google-connector?area=plugin';
+  const connect = google.state === 'missing'
+    ? <a className="sf-sales-link" href="/extensions/plugins">Find Zana Google Connector in Plugins</a>
+    : <button type="button" className="sf-sales-link" disabled={authorizing} onClick={() => void authorize()}>
+        <b className="sf-google-calendar-icon" aria-hidden="true">31</b> {google.state === 'expired' ? 'Reconnect Google Calendar' : 'Authorize Google Calendar'}
+      </button>;
+  const needsSetup = ['missing', 'expired', 'disconnected'].includes(google.state);
   const shown = days.filter(day => (!selected || localDay(day) === selected) && entries.has(localDay(day)));
   const afterWeek = localDay(offsetDay(today, offset + 7));
   const nextClose = opportunities.find(deal => deal.closeDate >= afterWeek);
@@ -114,6 +116,7 @@ export function SalesAgenda({ pluginId, org, today, scope, opportunities, openDe
     {busy && <p className="sf-sales-empty" role="status">Loading agenda…</p>}
     {error && <p className="sf-sales-error" role="alert">{error}</p>}
     {google.state === 'unavailable' && <p className="sf-sales-empty" role="status">Google Calendar could not load. <button type="button" className="sf-sales-link" onClick={refresh}>Retry</button> · <a className="sf-sales-link" href={setup}>Check connection</a></p>}
+    {notice && google.state !== 'connected' && <p className="sf-sales-empty" role="status">{notice}</p>}
     {google.state === 'loading' && <p className="sf-sales-empty" role="status">Checking Google Calendar…</p>}
     {needsSetup && (shown.length > 0 || !value || value.events.unavailable || value.closes.unavailable) && <div className="sf-agenda-reset">{connect}</div>}
     <>
