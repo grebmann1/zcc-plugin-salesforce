@@ -82,6 +82,19 @@ async function sendRecordDraft(page: Page, panel: string, record: string, subjec
   return thread.id as string;
 }
 
+test('Sales agenda offers Google Calendar setup beside Salesforce meetings', async ({app}) => {
+  const page = app.window;
+  await page.locator('.work-mode-switch > summary').click();
+  await page.getByRole('button',{name:'Sales',exact:true}).click();
+  await selectPicklistValue(page.getByRole('button',{name:'Salesforce org',exact:true}), {label:'crm-fixture'});
+  const agenda = page.getByRole('region',{name:'Sales agenda'});
+  await expect(agenda.getByText('Discovery workshop')).toBeVisible();
+  const setup = agenda.getByRole('link',{name:/Connect Google Calendar/});
+  await expect(setup).toBeVisible();
+  await setup.click();
+  await expect(page).toHaveURL(/extensions\/plugins\/enterprise-integrations/);
+});
+
 test('salesforce view profiles pin deal and case identities through the packaged plugin', async ({ app }) => {
   test.setTimeout(150_000);
   const page = app.window;
@@ -109,7 +122,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   const workshop = agenda.getByRole('link', { name: /Discovery workshop/ });
   await expect(workshop).toHaveAttribute('href', /Event\/00U000000000001AAA\/view$/);
   await agenda.getByRole('group').getByRole('button').nth(1).click();
-  await expect(agenda.getByText('Nothing scheduled for this day')).toBeVisible();
+  await expect(agenda.getByText('No Salesforce items in this period')).toBeVisible();
   await agenda.getByRole('button', { name: 'Show full week' }).click();
   await expect(workshop).toBeVisible();
   await expect(page.getByRole('button', {name:'Sales record scope'})).toHaveText('My records');
