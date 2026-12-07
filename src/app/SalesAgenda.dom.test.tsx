@@ -5,8 +5,9 @@ import { SalesAgenda, localDay, useToday } from './SalesAgenda.js';
 import type { SalesOpportunity } from '../../lib/sales-view.js';
 import type { AgendaItem } from '../../lib/sales-agenda.js';
 
-const {rpc} = vi.hoisted(() => ({rpc:vi.fn()}));
-vi.mock('@zana-ai/zcc-plugin-sdk/app',()=>({callPluginRpc:rpc}));
+const {rpc,calendar} = vi.hoisted(() => ({rpc:vi.fn(), calendar:vi.fn()}));
+vi.mock('@zana-ai/zcc-plugin-sdk/app',()=>({callPluginRpc:(id:string, ...args:unknown[])=>id === 'zana-google-connector' ?
+  (calendar(...args) ?? Promise.resolve({state:'connected',items:[],more:false})) : rpc(id,...args)}));
 const org = {id:'00D000000000001AAA',label:'Raccoon',origin:'https://crm.example.test'};
 const today = '2026-03-06';
 const props = {pluginId:'salesforce',org,today,scope:'mine' as const,opportunities:[] as SalesOpportunity[],openDeal:vi.fn()};
@@ -65,4 +66,52 @@ describe('Sales agenda day navigation',()=>{
     expect(screen.queryByText('Nothing scheduled for these seven days')).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Next seven days'}));await screen.findByRole('alert');expect(screen.getByText('Read failed')).toBeTruthy();
   });
+});
+
+it('opens connector setup and preserves Salesforce entries', async () => {
+  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
+  calendar.mockRejectedValue(new Error('unknown rpc zana-google-connector.desktop.calendarAgenda'));
+  render(<SalesAgenda {...props}/>);
+  const link=await screen.findByRole('link',{name:/Find Zana Google Connector/});
+  expect(link.getAttribute('href')).toBe('/extensions/plugins');
+  expect(screen.getByText(timed.title)).toBeTruthy();
+});
+it('sorts Google and Salesforce meetings, including a multi-day event that began before the week', async () => {
+  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
+  calendar.mockResolvedValue({state:'connected',more:false,items:[
+    {id:'prior',title:'Offsite',when:'2026-03-05',until:'2026-03-07',allDay:true},
+    {id:'google',title:'Design review',when:new Date(today+'T08:00:00').toISOString(),allDay:false}
+  ]});
+  render(<SalesAgenda {...props}/>);
+  await screen.findByText('Design review'); await screen.findByText(timed.title);
+  expect([...document.querySelectorAll('.sf-agenda-entry strong')].map(el=>el.textContent)).toEqual(['Offsite','Design review',timed.title]);
+});
+it('offers reconnect on expiry and reports a failed read separately from an empty calendar',async()=>{
+  rpc.mockResolvedValue({ok:true,value:{events:source(),closes:source()}});
+  calendar.mockResolvedValueOnce({state:'unavailable'}).mockResolvedValueOnce({state:'expired'});
+  render(<SalesAgenda {...props}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
+  expect(await screen.findByRole('button',{name:/Reconnect Google Calendar/})).toBeTruthy();
+  expect(screen.queryByText('Nothing scheduled for these seven days')).toBeNull();
+});
+
+it('can connect Google Calendar before choosing a Salesforce org',async()=>{
+  calendar.mockResolvedValue({state:'disconnected'});
+  render(<SalesAgenda {...props} org={undefined}/>);
+  expect(await screen.findByRole('button',{name:/Authorize Google Calendar/})).toBeTruthy();
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it('opens connector consent only on click and keeps Salesforce meetings after cancellation', async () => {
+  calendar.mockImplementation((method:string) => Promise.resolve({state:method === 'desktop.connect' ? 'opened' : 'disconnected'}));
+  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
+  render(<SalesAgenda {...props}/>);
+  const authorize = await screen.findByRole('button',{name:'Authorize Google Calendar'});
+  expect(calendar).not.toHaveBeenCalledWith('desktop.connect',{});
+  fireEvent.click(authorize);
+  expect(await screen.findByText(/Finish authorization/)).toBeTruthy();
+  fireEvent.focus(window);
+  expect(await screen.findByRole('button',{name:'Authorize Google Calendar'})).toBeTruthy();
+  expect(await screen.findByText(timed.title)).toBeTruthy();
+  expect(calendar.mock.calls.filter(([method]) => method === 'desktop.connect')).toHaveLength(1);
 });

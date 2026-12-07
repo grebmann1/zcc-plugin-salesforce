@@ -353,6 +353,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
             {selectOrg}{refreshButton}</>} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
           : !error && <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
+        {!snapshot && route.page === 'today' && <SalesAgenda pluginId={pluginId} scope={scope} today={today} opportunities={[]} openDeal={() => {}}/>}
       </>}
     </div>
   </div>;

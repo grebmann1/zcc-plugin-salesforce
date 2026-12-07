@@ -151,6 +151,7 @@ export const SALES_MODE_STYLES = `
 .sf-cockpit-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:16px; }
 .sf-cockpit-head h2 { font-size:17px; line-height:1.25; letter-spacing:-.025em; margin:0; }
 .sf-cockpit-head p { font-size:12px; color:var(--text-muted); margin:4px 0 0; }
+.sf-google-calendar-icon { display:inline-grid; place-items:center; border:2px solid #4285f4; border-bottom-color:#34a853; border-right-color:#fbbc04; border-radius:3px; margin-inline-end:6px; font:700 10px/1.3 system-ui; }
 .sf-agenda-nav { display:flex; gap:2px; }
 .sf-agenda-nav button { display:grid; place-items:center; padding:4px 6px; min-height:29px; min-width:28px; background:transparent; color:var(--text-secondary,var(--text-primary)); border:1px solid var(--sales-border); border-radius:6px; font:inherit; font-size:12px; cursor:pointer; }
 .sf-agenda-nav button:hover, .sf-agenda-days button:hover, .sf-agenda-entry:hover, .sf-case-entry:hover { background:var(--bg-hover); }
