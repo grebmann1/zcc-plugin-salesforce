@@ -91,8 +91,10 @@ test('Sales agenda offers Google Calendar setup beside Salesforce meetings', asy
   await expect(agenda.getByText('Discovery workshop')).toBeVisible();
   const setup = agenda.getByRole('link',{name:/Connect Google Calendar/});
   await expect(setup).toBeVisible();
+  const native = await page.evaluate(async () =>
+    (await window.cc.pluginApps.list()).some(plugin => plugin.id === 'google-calendar' && plugin.enabled));
   await setup.click();
-  await expect(page).toHaveURL(/extensions\/plugins\/enterprise-integrations/);
+  await expect(page).toHaveURL(native ? /settings\/plugins\/google-calendar/ : /extensions\/plugins\/enterprise-integrations/);
 });
 
 test('salesforce view profiles pin deal and case identities through the packaged plugin', async ({ app }) => {
