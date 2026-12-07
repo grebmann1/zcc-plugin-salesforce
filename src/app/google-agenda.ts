@@ -3,10 +3,19 @@ import { callPluginRpc } from '@zana-ai/zcc-plugin-sdk/app';
 
 const connector = 'enterprise-integrations';
 type GoogleEvent = { id: string; title: string; when: string; allDay: boolean; until?: string };
-export type GoogleAgenda = { state: 'connected'; items: GoogleEvent[]; more: boolean } |
+type AgendaResponse = { state: 'connected'; items: GoogleEvent[]; more: boolean } |
   { state: 'loading' | 'missing' | 'account' | 'expired' | 'disabled' | 'disconnected' | 'unavailable' | 'update' };
 
+export type GoogleAgenda = AgendaResponse & { native?: boolean };
 async function read(start: number, end: number): Promise<GoogleAgenda> {
+  try {
+    const native = await callPluginRpc('google-calendar', 'desktop.calendarAgenda', {start, end}) as AgendaResponse;
+    if (native?.state === 'connected' && Array.isArray(native.items)) return {...native, native:true};
+    if (native && ['expired','disconnected','unavailable'].includes(native.state)) return {...native, native:true};
+    return {state:'unavailable', native:true};
+  } catch (error) {
+    if (!/unknown rpc|plugin not found/i.test(String(error))) return {state:'unavailable', native:true};
+  }
   try {
     const result = await callPluginRpc(connector, 'calendarAgenda', { start, end }) as GoogleAgenda;
     if (result?.state === 'connected' && Array.isArray(result.items)) return result;

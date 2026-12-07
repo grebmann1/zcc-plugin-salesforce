@@ -80,7 +80,7 @@ export function SalesAgenda({ pluginId, org, today, scope, opportunities, openDe
     const time = (row: Row) => row.item.kind === 'event' ? Date.parse(row.item.when) : row.item.kind === 'close' ? Infinity : -Infinity;
     return time(a) - time(b) || a.item.title.localeCompare(b.item.title);
   });
-  const setup = google.state === 'missing' || google.state === 'update'
+  const setup = google.native ? '/settings/plugins/google-calendar?area=plugin' : google.state === 'missing' || google.state === 'update'
     ? '/extensions/plugins/enterprise-integrations' : google.state === 'account' ? '/settings/plugins/enterprise-integrations?area=configuration&setting=calendarAccount' : '/settings/plugins/enterprise-integrations?area=plugin';
   const connect = <a className="sf-sales-link" href={setup}><b className="sf-google-calendar-icon" aria-hidden="true">31</b>
     {google.state === 'account' ? 'Set Google Calendar account' : google.state === 'expired' ? 'Reconnect Google Calendar' : google.state === 'disabled' ? 'Enable Google Calendar' : google.state === 'update' ? 'Update Google Calendar connector' : 'Connect Google Calendar'}</a>;
