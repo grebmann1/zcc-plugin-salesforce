@@ -239,7 +239,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   expect(fixture).toMatchObject({ status: 'running', reply: { state: 'connected' } });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
-  await sidebar.locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await page.getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sales', exact: true })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Google Calendar' });
@@ -300,7 +300,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 1000 });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  await page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await page.getByRole('button', { name: 'Sales', exact: true }).click();
   await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
   const canvas = page.getByRole('region', { name: 'Sales canvas' });
@@ -609,7 +609,7 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 1000 });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  await page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await expect(page.getByRole('button', { name: 'Sales', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Support', exact: true }).click();
 
@@ -659,7 +659,7 @@ test.skip('Support and Salesforce FDE open with the same canvas and agenda contr
     }]));
   }, { paths: projects, agentPath });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  const menu = page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary');
+  const menu = page.locator('.work-mode-switch > summary:visible');
   async function switchTo(view: string) {
     await menu.click();
     const label = view === 'Salesforce FDE' ? /^(Salesforce )?FDE$/ : view;
@@ -786,7 +786,7 @@ test.skip('a personal FDE view composes the Sales layout with project tools and 
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
   await expect(page).toHaveURL(pipeline);
-  await expect(sidebar.locator('.work-mode-switch > summary')).toHaveAccessibleName('View: Customer engineering');
+  await expect(page.locator('.work-mode-switch > summary:visible')).toHaveAccessibleName('View: Customer engineering');
   await expect(sidebar.getByTestId('sidebar-projects-heading')).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Today', exact: true })).toHaveCount(0);
