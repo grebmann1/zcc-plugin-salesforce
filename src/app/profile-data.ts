@@ -54,24 +54,25 @@ export async function listProfileConnections(pluginId: string): Promise<SalesOrg
     .map(({ id, label }) => ({ id, label }));
 }
 
-export function useProfileRpc<T>(pluginId: string, method: string, args: object | null, version = 0) {
+export function useProfileRpc<T>(pluginId: string, method: string, args: object | null, version = 0, keepPrevious = false) {
   const json = args && JSON.stringify(args);
+  const identity = JSON.stringify([pluginId, method, json]);
   const request = JSON.stringify([pluginId, method, json, version]);
-  const [state, setState] = useState<{ request: string; value?: T; error?: string }>();
+  const [state, setState] = useState<{ request: string; identity: string; value?: T; error?: string }>();
   useEffect(() => {
     if (!json) return;
     let active = true;
     void read(pluginId, method, json).then(raw => {
       if (!active) return;
       const reply = raw as { ok?: boolean; value?: T; snapshot?: T; error?: string } | null;
-      if (method === 'sales.orgs' && Array.isArray(raw)) setState({ request, value: raw as T });
-      else if (reply?.ok) setState({ request, value: reply.value ?? reply.snapshot });
-      else setState({ request, error: reply?.error || 'Could not read Salesforce data.' });
-    }, () => { if (active) setState({ request, error: 'Could not read Salesforce data.' }); });
+      if (method === 'sales.orgs' && Array.isArray(raw)) setState({ request, identity, value: raw as T });
+      else if (reply?.ok) setState({ request, identity, value: reply.value ?? reply.snapshot });
+      else setState({ request, identity, error: reply?.error || 'Could not read Salesforce data.' });
+    }, () => { if (active) setState({ request, identity, error: 'Could not read Salesforce data.' }); });
     return () => { active = false; };
-  }, [pluginId, method, json, request]);
+  }, [pluginId, method, json, request, identity]);
   return state?.request === request ? { value: state.value, error: state.error, busy: false } :
-    { value: undefined, error: undefined, busy: Boolean(json) };
+    { value: keepPrevious && state?.identity === identity ? state.value : undefined, error: undefined, busy: Boolean(json) };
 }
 
 export function profileDestinationPath(id: string, connectionId?: string): string {

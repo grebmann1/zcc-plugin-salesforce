@@ -239,7 +239,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   expect(fixture).toMatchObject({ status: 'running', reply: { state: 'connected' } });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
-  await sidebar.locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await page.getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sales', exact: true })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Google Calendar' });
@@ -300,7 +300,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 1000 });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  await page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await page.getByRole('button', { name: 'Sales', exact: true }).click();
   await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
   const canvas = page.getByRole('region', { name: 'Sales canvas' });
@@ -319,13 +319,15 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
     return { x: matrix.e, y: matrix.f, width: parseFloat(card.style.width), height: parseFloat(card.style.height) };
   });
   await expect(calendar.getByRole('button', { name: /Renewal call · Salesforce/ })).toBeVisible();
-  await expect(cockpit).toHaveCSS('background-image', /radial-gradient/);
+  await expect(cockpit).toHaveCSS('background-image', 'none');
   await expect(canvas).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(canvas).toHaveCSS('border-top-width', '0px');
   expect(await cockpit.boundingBox()).toEqual(await today.boundingBox());
   await expect(canvas.getByRole('button', { name: 'Move Upcoming closes' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit layout' })).toHaveCount(0);
-  const fit = page.getByRole('button', { name: 'Fit all cards' });
+  const fit = page.getByRole('button', { name: 'Fit visible cards' });
+  const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
+  await controls.click();
   const select = page.getByRole('button', { name: 'Select tool' });
   const hand = page.getByRole('button', { name: 'Hand tool' });
   await expect(select).toHaveAttribute('aria-pressed', 'true');
@@ -356,6 +358,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   const originalOpportunities = await geometry(opportunities);
   const corner = opportunities.getByRole('button', { name: 'Resize from left Opportunities', exact: true });
   await hand.click();
+  await expect(cockpit).toHaveCSS('background-image', /radial-gradient/);
   await expect(move).toHaveCSS('opacity', '0');
   await opportunities.getByRole('heading', { name: 'Opportunities' }).hover();
   await expect(corner).toHaveCSS('opacity', '0');
@@ -448,6 +451,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   await page.mouse.wheel(0, 250);
   await expect(plane).toHaveAttribute('style', fitted!);
   await page.reload();
+  await controls.click();
   await expect(fit).toHaveAttribute('aria-pressed', 'true');
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   await expect(resize).toHaveCount(0);
@@ -609,7 +613,7 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 1000 });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  await page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary').click();
+  await page.locator('.work-mode-switch > summary:visible').click();
   await expect(page.getByRole('button', { name: 'Sales', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Support', exact: true }).click();
 
@@ -621,6 +625,8 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
   const resize = canvas.getByRole('button', { name: 'Resize from bottom Agenda', exact: true });
   await expect(resize).toHaveCount(0);
+  const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
+  await controls.click();
   await page.getByRole('button', { name: 'Hand tool' }).click();
   await resize.click();
   const arrange = page.getByRole('dialog', { name: 'Arrange Agenda' });
@@ -629,6 +635,7 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
   await page.reload();
   await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
+  await controls.click();
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('support.png') });
@@ -659,7 +666,7 @@ test.skip('Support and Salesforce FDE open with the same canvas and agenda contr
     }]));
   }, { paths: projects, agentPath });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  const menu = page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary');
+  const menu = page.locator('.work-mode-switch > summary:visible');
   async function switchTo(view: string) {
     await menu.click();
     const label = view === 'Salesforce FDE' ? /^(Salesforce )?FDE$/ : view;
@@ -786,7 +793,7 @@ test.skip('a personal FDE view composes the Sales layout with project tools and 
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
   await expect(page).toHaveURL(pipeline);
-  await expect(sidebar.locator('.work-mode-switch > summary')).toHaveAccessibleName('View: Customer engineering');
+  await expect(page.locator('.work-mode-switch > summary:visible')).toHaveAccessibleName('View: Customer engineering');
   await expect(sidebar.getByTestId('sidebar-projects-heading')).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Today', exact: true })).toHaveCount(0);

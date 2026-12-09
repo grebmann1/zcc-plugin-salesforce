@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronRight, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CockpitStencil } from '@zana-ai/zcc-ui/cockpit-canvas';
 import type { SalesOpportunity, SalesSnapshot } from '../../lib/sales-view.js';
 import { SalesCockpitLayout } from './SalesCockpitLayout.js';
 import { isPastClose, salesOpportunityFilter, type SalesRoute } from './sales-mode-model.js';
@@ -49,7 +50,7 @@ export function SalesCockpit({ snapshot, busy, failed, today, viewId, actions, c
   }, []);
 
   return <SalesCockpitLayout key={viewId} viewId={viewId} agenda={calendar} closes={upcomingCloses}
-    summary={<header className="sf-sales-hero">
+    summary={<header className="sf-sales-hero zcc-cockpit-panel">
       <span className="sf-sales-hero-art" aria-hidden="true"><span className="sf-sales-hero-trace" /></span>
       <div className="sf-sales-hero-main">
         <p>{snapshot?.org.label ?? 'Salesforce'}</p>
@@ -60,7 +61,8 @@ export function SalesCockpit({ snapshot, busy, failed, today, viewId, actions, c
       </div>
       <section className="sf-sales-hero-summary" aria-label="Sales pipeline summary">
         <p>Open opportunities</p>
-        <strong>{snapshot ? opportunities.length : '—'}</strong>
+        {snapshot ? <strong>{opportunities.length}</strong>
+          : busy && !failed ? <CockpitStencil label="Loading opportunity count…" variant="metric" /> : <strong>—</strong>}
         {snapshot && <>
           <div className="sf-sales-hero-progress" role="progressbar" aria-label="Opportunities with a next step"
             aria-valuemin={0} aria-valuemax={Math.max(1, opportunities.length)} aria-valuenow={opportunities.length - missing.length}>
@@ -73,7 +75,7 @@ export function SalesCockpit({ snapshot, busy, failed, today, viewId, actions, c
         </>}
       </section>
     </header>}
-    opportunities={<section className="sf-sales-card sf-sales-queue" aria-label="Opportunities">
+    opportunities={<section className="sf-sales-card sf-sales-queue zcc-cockpit-panel" aria-label="Opportunities">
           <header className="sf-cockpit-head"><div><h2>Opportunities</h2><p>Past close dates and missing next steps first</p></div></header>
           <div className="sf-sales-cockpit-filters">
             <div role="group" aria-label="Opportunity filters">
@@ -86,8 +88,9 @@ export function SalesCockpit({ snapshot, busy, failed, today, viewId, actions, c
             </label>
           </div>
           <div className="sf-sales-actions sf-sales-cockpit-actions">{actions}</div>
-          <div className="sf-sales-cockpit-rows">
-            {!snapshot && !failed && <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
+          <div className="zcc-cockpit-scroll" role="region" aria-label="Opportunity results" tabIndex={0}>
+            {!snapshot && !failed && (busy ? <CockpitStencil label="Loading opportunities…" className="sf-cockpit-loading" rows={5} />
+              : <p className="sf-sales-empty" role="status">Choose a connected Salesforce org.</p>)}
             {snapshot && !rows.length && <p className="sf-sales-empty">No opportunities match this view.</p>}
             {rows.map(row => <button type="button" className="sf-sales-row sf-sales-cockpit-row" key={row.id} onClick={() => openDeal(row)}>
               <span><b>{row.name}</b><small>{[row.accountName, row.stage].filter(Boolean).join(' · ')}</small></span>

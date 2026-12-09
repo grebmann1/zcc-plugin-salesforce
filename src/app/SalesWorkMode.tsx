@@ -4,6 +4,7 @@ import {
   ExternalLink, LayoutDashboard, Pin, Plus, RefreshCw, Search, SquarePen,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
+import { CockpitStencil } from '@zana-ai/zcc-ui/cockpit-canvas';
 import { connectionOf, sameSalesId } from '../../lib/profile-records.js';
 import type { SalesAccount, SalesOpportunity, SalesSnapshot } from '../../lib/sales-view.js';
 import {
@@ -119,7 +120,7 @@ export function SalesWorkModeSidebar({ pluginId, subPath, openPage, viewProfile 
       <h2>Accounts and opportunities</h2>
       {!orgId ? <button type="button" className="nav-item" onClick={() => openPage('accounts')}>Choose a Sales org</button>
         : error ? <><p className="sf-sales-muted">{error}</p><button type="button" className="nav-item" onClick={() => void refresh()}>Retry accounts</button></>
-        : <p className="sf-sales-muted" role="status">Loading accounts…</p>}
+        : <CockpitStencil label="Loading accounts…" rows={2} />}
     </section>}
     {!!snapshot && <div className="sf-sales-tree">
       <h2>{scope === 'mine' ? 'My accounts and opportunities' : 'Accounts and opportunities'}</h2>
@@ -328,7 +329,8 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
         calendar={compact => <SalesCalendar compact={compact} pluginId={pluginId} org={snapshot?.org} scope={scope} refreshedAt={snapshot?.fetchedAt} />}
         upcomingCloses={snapshot ? <UpcomingCloses resized key={[connectionOf(snapshot.org), scope, today].join('/')}
           org={snapshot.org} today={today} scope={scope} pluginId={pluginId} refreshedAt={snapshot.fetchedAt}
-          openDeal={id => openPage(salesRecordPath('Opportunity', connectionOf(snapshot.org), id))} /> : undefined} />
+          openDeal={id => openPage(salesRecordPath('Opportunity', connectionOf(snapshot.org), id))} />
+          : busy && !error ? <CockpitStencil label="Loading opportunity close dates…" rows={3} /> : undefined} />
     </div>
   </div>;
 
@@ -344,7 +346,9 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
           caption={snapshot ? `Salesforce · Read ${new Date(snapshot.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Salesforce'}
           actions={actions} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
-          : !error && <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
+          : !error && (busy ? <CockpitStencil label={record ? 'Loading Salesforce record…'
+            : route.page === 'pipeline' ? 'Loading pipeline…' : 'Loading accounts…'} className="sf-cockpit-loading" rows={5} />
+            : <p className="sf-sales-empty" role="status">Choose a connected Salesforce org.</p>)}
       </>}
     </div>
   </div>;

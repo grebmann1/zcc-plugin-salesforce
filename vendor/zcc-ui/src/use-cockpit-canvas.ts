@@ -26,7 +26,7 @@ interface Gesture {
 const position = (event: { clientX: number; clientY: number }): CanvasPoint => ({ x: event.clientX, y: event.clientY });
 
 export function useCockpitCanvas(storageKey: string, definitions: ReadonlyMap<string, CanvasCardLimits & { hidden?: boolean }>,
-  defaultLayout: CanvasLayout, initialLayout?: CanvasLayout) {
+  defaultLayout: CanvasLayout, initialLayout?: CanvasLayout, stackBelow = canvasBreakpoint) {
   const viewport = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 1000, height: 730 });
   useLayoutEffect(() => {
@@ -42,7 +42,7 @@ export function useCockpitCanvas(storageKey: string, definitions: ReadonlyMap<st
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const size: CanvasSize = bounds.width < canvasBreakpoint ? 'narrow' : 'wide';
+  const size: CanvasSize = bounds.width < stackBelow ? 'narrow' : 'wide';
   const [sessions, setSessions] = useState<Record<CanvasSize, Session>>(() => ({
     wide: { preference: readCanvasPreference(storageKey + ':wide', definitions), history: [] },
     narrow: { preference: readCanvasPreference(storageKey + ':narrow', definitions), history: [] },
@@ -77,7 +77,8 @@ export function useCockpitCanvas(storageKey: string, definitions: ReadonlyMap<st
     const active = current.current[size];
     const previous = active.preference?.cards ?? (initialLayout && !active.preference ? cards : undefined);
     apply({
-      preference: { cards: next, camera: nextCamera ?? camera, fit: nextCamera ? undefined : active.preference?.fit },
+      preference: { cards: next, camera: nextCamera ?? active.preference?.camera ?? initialCamera,
+        fit: nextCamera ? undefined : active.preference?.fit },
       history: [...active.history.slice(-24), previous],
     });
   }
@@ -85,7 +86,8 @@ export function useCockpitCanvas(storageKey: string, definitions: ReadonlyMap<st
   function undo() {
     const active = current.current[size];
     if (!active.history.length) return;
-    apply({ preference: { cards: active.history.at(-1), camera, fit: active.preference?.fit }, history: active.history.slice(0, -1) });
+    apply({ preference: { cards: active.history.at(-1), camera: active.preference?.camera ?? initialCamera,
+      fit: active.preference?.fit }, history: active.history.slice(0, -1) });
   }
 
   function setCamera(next: CanvasCamera, options: { fit?: boolean; delayed?: boolean } = {}) {
@@ -226,11 +228,13 @@ export function useCockpitCanvas(storageKey: string, definitions: ReadonlyMap<st
 
   return {
     viewport, bounds, cards, visibleCards, camera: preview?.camera ?? camera, preview, fit, tool, setTool, undo,
-    canUndo: history.length > 0, setCamera, fitAll: () => setCamera(fitCanvas(visibleCards, bounds), { fit: true }),
+    canUndo: history.length > 0, setCamera,
+    toggleFit: () => setCamera(current.current[size].preference?.camera ?? initialCamera, { fit: !fit }),
     commitCards, armCard, keyDown,
     viewportHandlers: {
       onPointerDownCapture: (event: PointerEvent<HTMLDivElement>) => {
-        const pan = event.button === 0 && (event.metaKey || event.ctrlKey);
+        const link = event.target instanceof Element && event.target.closest('a[href]');
+        const pan = !link && event.button === 0 && (event.metaKey || event.ctrlKey);
         if (pan || event.target === event.currentTarget) event.currentTarget.focus({ preventScroll: true });
         if (!pan) return;
         event.preventDefault();
