@@ -125,7 +125,7 @@ const viewConfig = {
     },
   },
 };
-test.use({ e2e: true, initialConfig: viewConfig, isolateBundledCatalog: true });
+test.use({ e2e: true, initialConfig: viewConfig });
 
 test.describe('Pipeline scrolling', () => {
   test.use({
