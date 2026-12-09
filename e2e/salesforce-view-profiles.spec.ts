@@ -290,7 +290,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
-  const basic = page.getByTestId('basic-ui-sidebar').getByRole('navigation', { name: 'Sales navigation' });
+  const basic = page.getByTestId('basic-ui-sidebar');
   await expect(basic.getByRole('link', { name: 'Today', exact: true })).toBeVisible();
   await expect(basic.getByRole('link', { name: 'Pipeline', exact: true })).toHaveCount(0);
   await basic.getByRole('link', { name: 'Today', exact: true }).click();
@@ -355,17 +355,18 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   }
   await choose('FDE');
   await choose('Duplicate view');
-  const draft = page.getByRole('dialog', { name: 'Duplicate view' });
+  const draft = page.getByRole('region', { name: 'Duplicate view' });
   await draft.getByLabel('Name', { exact: true }).fill('Customer engineering');
   await selectPicklistValue(draft.getByRole('button', { name: 'Copy layout from' }), { label: 'Sales' });
   await expect(draft.getByRole('button', { name: 'Home', exact: true })).toContainText('Today');
   await draft.getByRole('checkbox', { name: 'Show Agentforce Studio in sidebar', exact: true }).check();
   await draft.getByRole('checkbox', { name: 'Show Machines and Projects in sidebar', exact: true }).check();
+  await selectPicklistValue(draft.getByRole('button', { name: 'Sales connection' }), { label: 'second' });
+  await draft.getByRole('tab', { name: 'Basic', exact: true }).click();
   await draft.getByRole('checkbox', { name: 'Show Today in Basic', exact: true }).uncheck();
   await draft.getByRole('checkbox', { name: 'Show Pipeline in Basic', exact: true }).check();
-  await draft.getByRole('group', { name: 'Available in Basic', exact: true }).scrollIntoViewIfNeeded();
+  await draft.getByRole('tabpanel', { name: 'Basic', exact: true }).getByRole('region', { name: 'Available to add' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('basic-page-editor.png') });
-  await selectPicklistValue(draft.getByRole('button', { name: 'Sales connection' }), { label: 'second' });
   await draft.getByRole('button', { name: 'Create view' }).click();
 
   const rail = page.getByRole('navigation', { name: 'Customer engineering navigation' });
@@ -382,7 +383,7 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
 
   // The saved view keeps the current page when rebinding it to a different org.
   await choose('Customize view');
-  const edit = page.getByRole('dialog', { name: 'Customize view' });
+  const edit = page.getByRole('region', { name: 'Customize view' });
   await selectPicklistValue(edit.getByRole('button', { name: 'Sales connection' }), { label: 'crm-fixture' });
   await edit.getByRole('button', { name: 'Save view' }).click();
   await expect(page).toHaveURL(/salesforce\/sales\/pipeline~00D000000000001AAA\.[A-Za-z0-9_-]+$/);
@@ -399,13 +400,12 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
   const pipeline = page.url();
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   const sidebar = page.getByTestId('basic-ui-sidebar');
-  const shortcuts = sidebar.getByRole('navigation', { name: 'Customer engineering navigation' });
   await expect(page).toHaveURL(pipeline);
   await expect(sidebar.locator('.work-mode-switch > summary')).toHaveAccessibleName('View: Customer engineering');
-  await expect(shortcuts.getByTestId('sidebar-projects-heading')).toHaveCount(0);
-  await expect(shortcuts.getByRole('link', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
-  await expect(shortcuts.getByRole('link', { name: 'Today', exact: true })).toHaveCount(0);
-  await expect(shortcuts.getByRole('link', { name: 'Pipeline', exact: true })).toBeVisible();
+  await expect(sidebar.getByTestId('sidebar-projects-heading')).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Agentforce Studio', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Today', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Pipeline', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('navigation', { name: 'Recent conversations' })).toBeVisible();
   const deal = page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ });
   await expect(deal).toBeVisible();
