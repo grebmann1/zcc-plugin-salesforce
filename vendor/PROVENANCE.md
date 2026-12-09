@@ -11,3 +11,5 @@ AGENTSCRIPT_LICENSE.txt preserves the Apache 2.0 license supplied by the pinned 
 The Calendar Agenda export in `zcc-ui` follows Zana’s shared implementation. Refresh it from a Zana checkout with `node scripts/sync-calendar-ui.mjs <plugin>/vendor/zcc-ui`.
 
 The Cockpit Canvas export follows the same shared UI source. Refresh both with `node scripts/sync-cockpit-ui.mjs <plugin>/vendor/zcc-ui`.
+
+The Sales and Support integration includes the local Cockpit Canvas loading stencil and compact layout changes.

@@ -1,4 +1,4 @@
-import { CockpitCanvas, createCockpitLayout } from '@zana-ai/zcc-ui/cockpit-canvas';
+import { CockpitCanvas, CockpitStencil, createCockpitLayout } from '@zana-ai/zcc-ui/cockpit-canvas';
 import { calendarAgendaPresentation } from '@zana-ai/zcc-ui/calendar-agenda';
 import { GoogleCalendarAgenda } from './GoogleCalendarAgenda.js';
 import { useEffect, useId, useState } from 'react';
@@ -147,10 +147,11 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
   const orgs = useProfileRpc<SalesOrg[]>(pluginId, 'sales.orgs', {}, version);
   const knowledge = route.page === 'knowledge';
   const detail = useProfileRpc<CaseDetail>(pluginId, 'support.case', orgId && route.recordId ? { orgId, recordId: route.recordId } : null, version);
-  const cases = useProfileRpc<CaseList>(pluginId, 'support.cases', orgId && !route.recordId && !knowledge ? { orgId, filter: route.filter } : null, version);
-  const articles = useProfileRpc<KnowledgeList>(pluginId, 'support.knowledge', orgId && knowledge ? { orgId } : null, version);
+  const cases = useProfileRpc<CaseList>(pluginId, 'support.cases', orgId && !route.recordId && !knowledge ? { orgId, filter: route.filter } : null, version, true);
+  const articles = useProfileRpc<KnowledgeList>(pluginId, 'support.knowledge', orgId && knowledge ? { orgId } : null, version, true);
   const groups = useProfileRpc<QueueList>(pluginId, 'support.queues', orgId && route.page === 'queue' && !route.recordId ? { orgId } : null, version);
   const resource = route.recordId ? detail : knowledge ? articles : cases;
+  const loadingList = (resource.busy || !orgId && orgs.busy) && !resource.value;
   useEffect(() => { setSearch(''); }, [subPath]);
   const [pageTitle, Icon] = supportPages[route.page];
   const queueName = route.filter === 'all' ? 'All open cases' : route.filter === 'queued' ? 'Queue-owned cases' : groups.value?.queues.find(group => group.id === route.filter)?.name;
@@ -169,36 +170,39 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
   );
   const listing = <>
     {orgs.error && <p className="sf-sales-error" role="alert">{orgs.error}</p>}
-    {resource.error ? <p className="sf-sales-error" role="alert">{resource.error}</p> : !orgId || resource.busy ?
-      <p className="sf-sales-empty" role="status">{resource.busy || orgs.busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>
+    {resource.error ? <p className="sf-sales-error" role="alert">{resource.error}</p> : !orgId && !loadingList ?
+      <p className="sf-sales-empty" role="status">Choose a connected Salesforce org.</p>
       : <section className="sf-sales-card sf-sales-list">
         <div className="sf-sales-toolbar">
-          <label className="sf-sales-search"><Search size={15} /><input aria-label={knowledge ? 'Search articles' : 'Search cases'} placeholder={knowledge ? 'Search articles' : 'Search cases'} value={search} onChange={event => setSearch(event.target.value)} /></label>
-          {route.page === 'queue' && <SalesforcePicklist ariaLabel="Case queue" value={route.filter} searchPlaceholder="Search queues…"
+          <label className="sf-sales-search"><Search size={15} /><input aria-label={knowledge ? 'Search articles' : 'Search cases'} placeholder={knowledge ? 'Search articles' : 'Search cases'} disabled={loadingList} value={search} onChange={event => setSearch(event.target.value)} /></label>
+          {route.page === 'queue' && orgId && <SalesforcePicklist ariaLabel="Case queue" value={route.filter} searchPlaceholder="Search queues…"
             options={[{ value: 'mine', label: 'Assigned to me' }, { value: 'all', label: 'All open cases' }, { value: 'queued', label: 'Queue-owned cases' },
               ...(groups.value?.queues ?? []).map(group => ({ value: group.id, label: group.name }))]}
             onChange={value => openPage(queuePath(orgId, value))} />}
         </div>
-        <div className="sf-sales-cockpit-rows">
+        {cases.value && <p className="sf-sales-count">{visible.length} {visible.length === 1 ? 'case' : 'cases'}{cases.value.more ? ' · Most recent 150' : ''}</p>}
+        <div className="zcc-cockpit-scroll" role="region" aria-label={knowledge ? 'Article results' : 'Case results'} tabIndex={0}>
+          {loadingList && <CockpitStencil label={route.recordId ? 'Loading case…' : knowledge ? 'Loading articles…' : 'Loading cases…'}
+            className="sf-cockpit-loading" rows={route.recordId ? 3 : 5} />}
           {articles.value && <Knowledge data={articles.value} term={term} />}
-          {cases.value && <>
-            <p className="sf-sales-count">{visible.length} {visible.length === 1 ? 'case' : 'cases'}{cases.value.more ? ' · Most recent 150' : ''}</p>
+          {cases.value && orgId && <>
             {visible.length ? <CaseQueue cases={visible} openCase={id => openPage(casePath(orgId, id))}/> : <p className="sf-sales-empty">{term ? 'No cases match your search.' : route.page === 'escalations' ? 'No open escalations.' : 'No open cases in this queue.'}</p>}
           </>}
         </div>
       </section>}
   </>;
   if (route.page === 'queue' && !route.recordId) {
-    const summary = <header className="sf-sales-hero sf-support-hero">
+    const summary = <header className="sf-sales-hero sf-support-hero zcc-cockpit-panel">
       <div className="sf-sales-hero-art" aria-hidden="true"><span className="sf-sales-hero-trace" /></div>
       <div className="sf-sales-hero-main">
         <p>Salesforce Support</p>
         <h1>{title}</h1>
         {actions}
       </div>
-      {cases.value && <div className="sf-sales-hero-summary">
-        <p>{cases.value.more ? 'Most recent open cases' : 'Open cases in this queue'}</p>
-        <strong>{cases.value.cases.length}{cases.value.more ? '+' : ''}</strong>
+      {(cases.value || loadingList) && <div className="sf-sales-hero-summary">
+        <p>{cases.value?.more ? 'Most recent open cases' : 'Open cases in this queue'}</p>
+        {cases.value ? <strong>{cases.value.cases.length}{cases.value.more ? '+' : ''}</strong>
+          : <CockpitStencil label="Loading case count…" variant="metric" />}
       </div>}
     </header>;
     return <div className="sf-sales-mode sf-sales-today">
@@ -208,7 +212,7 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
         cards={[
           { id: 'summary', title: 'Support summary', minWidth: 230, minHeight: 135, render: () => summary },
           { id: 'queue', title: 'Case queue', minWidth: 250, minHeight: 230, render: () => (
-            <section className="sf-sales-card sf-support-queue" aria-label="Case queue">
+            <section className="sf-sales-card sf-support-queue zcc-cockpit-panel" aria-label="Case queue">
               <header className="sf-cockpit-head"><h2>Cases</h2></header>
               {listing}
             </section>
