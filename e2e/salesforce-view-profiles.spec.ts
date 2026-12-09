@@ -12,22 +12,35 @@ const accountId = '001000000000001AAA';
 const dealId = '006000000000001AAA';
 const caseId = '500000000000001AAA';
 
-const test = base.extend({
-  launchEnv: async ({ home }, use) => {
+const longDealPrefix = 'Redwood Cold Chain regional warehouse and distribution network';
+const longDeals = [
+  { Id: '006000000000003AAA', Name: `${longDealPrefix} – Safety audit` },
+  { Id: '006000000000004AAA', Name: `${longDealPrefix} – Fleet renewal` },
+];
+
+const test = base.extend<{ extraOpportunityCount: number }>({
+  extraOpportunityCount: [0, { option: true }],
+  launchEnv: async ({ home, extraOpportunityCount }, use) => {
+    const extraOpportunities = Array.from({ length: Math.max(0, extraOpportunityCount - longDeals.length) }, (_, index) => ({
+      Id: `006${String(index + 100).padStart(12, '0')}AAA`, Name: `Warehouse project ${index + 1}`,
+    }));
+    const opportunities = [{ Id: dealId, Name: 'Redwood expansion' }, ...longDeals.slice(0, extraOpportunityCount), ...extraOpportunities].map(deal => ({
+      ...deal, AccountId: accountId, Account: { Name: 'Redwood' }, StageName: 'Discovery', CloseDate: '2026-10-01',
+    }));
     const key = join(home, 'crm.key');
     const cert = join(home, 'crm.crt');
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert,
       '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-days', '1'], { stdio: 'ignore' });
     const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (request, response) => {
       const query = new URL(request.url!, 'https://localhost').searchParams.get('q') ?? '';
+      const requestedId = query.match(/WHERE Id = '([^']+)'/)?.[1];
       const rows = query.includes(' FROM Event ') ? [{
         Id: '00U000000000001AAA', Subject: 'Discovery workshop', IsAllDayEvent: true, ActivityDate: query.match(/ActivityDate >= ([\d-]+)/)?.[1],
       }] : query.includes(' FROM Case ') ? [{
         Id: caseId, Subject: 'Router offline', CaseNumber: '4421', Status: 'Working', Priority: 'High',
         IsEscalated: true, Description: 'Power indicator is off.', Account: { Name: 'Redwood' },
-      }] : query.includes(' FROM Opportunity ') ? [{
-        Id: dealId, Name: 'Redwood expansion', AccountId: accountId, StageName: 'Discovery', CloseDate: '2026-10-01',
-      }] : query.includes(' FROM Account ') ? [{ Id: accountId, Name: 'Redwood' },
+      }] : query.includes(' FROM Opportunity ') ? opportunities.filter(deal => !requestedId || deal.Id === requestedId)
+        : query.includes(' FROM Account ') ? [{ Id: accountId, Name: 'Redwood' },
         ...(!query.includes('USING SCOPE mine') && !query.includes('WHERE Id') ? [{Id:'001000000000002AAA', Name:'Shared customer'}] : [])] : [];
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ done: true, totalSize: rows.length, records: rows }));
@@ -52,6 +65,97 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
   },
 });
 test.use({ e2e: true, initialConfig: { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' } });
+
+test.describe('Pipeline scrolling', () => {
+  test.use({ extraOpportunityCount: 50 });
+
+  for (const mode of ['Advanced', 'Basic'] as const) {
+    test(`keeps controls and column headings visible in ${mode}`, async ({ app }) => {
+      const page = app.window;
+      await page.setViewportSize({ width: mode === 'Basic' ? 900 : 1200, height: 650 });
+      if (mode === 'Basic') await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
+      await page.locator('.work-mode-switch > summary').click();
+      await page.getByRole('button', { name: 'Sales', exact: true }).click();
+      if (mode === 'Basic') {
+        await page.getByTestId('basic-ui-sidebar').getByRole('link', { name: 'Pipeline', exact: true }).click();
+      }
+      await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
+      if (mode === 'Advanced') await page.getByRole('button', { name: 'Open pipeline', exact: true }).click();
+
+      const sales = page.locator('.sf-sales-mode');
+      const results = sales.getByRole('region', { name: 'Pipeline opportunities' });
+      const search = sales.getByRole('textbox', { name: 'Search pipeline' });
+      const fixed = [sales.getByRole('heading', { name: 'Pipeline', exact: true }), search,
+        sales.getByRole('button', { name: 'Opportunity stage' }), sales.getByRole('button', { name: 'Pipeline filter' }),
+        sales.getByText('51 of 51 opportunities', { exact: true }), results.getByRole('columnheader', { name: 'Opportunity' })];
+      for (const item of fixed) await expect(item).toBeInViewport({ ratio: 1 });
+      const positions = () => Promise.all(fixed.map(async item => (await item.boundingBox())?.y));
+      const initial = await positions();
+
+      await results.getByRole('button', { name: 'Redwood expansion', exact: true }).hover();
+      await page.mouse.wheel(0, 500);
+      await expect.poll(() => results.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      expect(await positions()).toEqual(initial);
+      expect(await sales.evaluate(node => node.scrollTop)).toBe(0);
+
+      await results.focus();
+      await page.keyboard.press('End');
+      await expect(results.getByRole('button', { name: 'Warehouse project 48', exact: true })).toBeInViewport({ ratio: 1 });
+      await page.mouse.wheel(0, 500);
+      expect(await positions()).toEqual(initial);
+      expect(await sales.evaluate(node => node.scrollTop)).toBe(0);
+
+      await search.fill('No matching warehouse');
+      await expect(sales.getByText('No opportunities match this view.')).toBeInViewport({ ratio: 1 });
+      await expect(results).toHaveCount(0);
+    });
+  }
+});
+
+test.describe('Sales sidebar records', () => {
+  test.use({ extraOpportunityCount: 2 });
+
+  test('Sales sidebar shows one search focus ring and wraps long opportunity names', async ({ app }) => {
+    const page = app.window;
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.locator('.work-mode-switch > summary').click();
+    await page.getByRole('button', { name: 'Sales', exact: true }).click();
+    await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
+
+    const sidebar = page.locator('.sf-sales-sidebar');
+    const search = sidebar.getByRole('textbox', { name: 'Find account or opportunity' });
+    await expect(search).toBeVisible();
+    const disclosure = sidebar.getByRole('button', { name: 'Toggle opportunities for Redwood' });
+    await disclosure.focus();
+    await disclosure.press('Shift+Tab');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveCSS('outline-style', 'none');
+    const searchField = sidebar.locator('.sf-sales-search');
+    await expect(searchField).toHaveCSS('outline-style', 'solid');
+    await expect(searchField).toHaveCSS('outline-offset', /^-/);
+
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    const [audit, renewal] = longDeals.map(deal => sidebar.getByRole('button', { name: deal.Name, exact: true }));
+    for (const opportunity of [audit, renewal]) {
+      await expect(opportunity).toBeVisible();
+      const layout = await opportunity.locator('.nav-item-label').evaluate(label => {
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        return { lineCount: text.getClientRects().length, fits: label.scrollWidth <= label.clientWidth };
+      });
+      expect(layout.lineCount).toBeGreaterThan(1);
+      expect(layout.fits).toBe(true);
+    }
+
+    await search.fill('Fleet renewal');
+    await expect(renewal).toBeVisible();
+    await expect(audit).toHaveCount(0);
+    await renewal.click();
+    await expect(renewal).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { name: longDeals[1].Name, exact: true })).toBeVisible();
+  });
+});
 
 async function sendRecordDraft(page: Page, panel: string, record: string, subject: string) {
   const composer = page.getByTestId('panel-agent-tab-composer');

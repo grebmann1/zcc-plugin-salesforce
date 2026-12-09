@@ -50,11 +50,12 @@ function Heading({ title, caption, icon, tone = 'blue', actions }: {
   </header>;
 }
 
-function OpportunityTable({ rows, open, today }: {
-  rows: readonly SalesOpportunity[]; open: (record: SalesOpportunity) => void; today: string;
+function OpportunityTable({ rows, open, today, scrollLabel }: {
+  rows: readonly SalesOpportunity[]; open: (record: SalesOpportunity) => void; today: string; scrollLabel?: string;
 }) {
   if (!rows.length) return <p className="sf-sales-empty">No opportunities match this view.</p>;
-  return <div className="sf-sales-table-wrap"><table>
+  return <div className="sf-sales-table-wrap" role={scrollLabel ? 'region' : undefined} aria-label={scrollLabel}
+    tabIndex={scrollLabel ? 0 : undefined}><table>
     <thead><tr><th>Opportunity</th><th>Stage</th><th>Amount</th><th>Close date</th></tr></thead>
     <tbody>{rows.map(deal => <tr key={deal.id}>
       <td><button type="button" className="sf-sales-link" onClick={() => open(deal)}>{deal.name}</button>
@@ -306,7 +307,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
             onChange={filter => openPage(salesPagePath('pipeline', connectionOf(data.org), filter || undefined))} />
         </div>
         <p className="sf-sales-count">{rows.length} of {data.opportunities.length} opportunities</p>
-        <OpportunityTable rows={rows} open={openDeal} today={today} />
+        <OpportunityTable rows={rows} open={openDeal} today={today} scrollLabel="Pipeline opportunities" />
       </section>;
     }
 
@@ -340,7 +341,7 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
 
   const title = { today: 'Today', pipeline: 'Pipeline', accounts: 'Accounts' }[route.page];
   const Icon = { today: LayoutDashboard, pipeline: BriefcaseBusiness, accounts: Building2 }[route.page];
-  return <div className="sf-sales-mode">
+  return <div className={`sf-sales-mode${route.page === 'pipeline' && !record ? ' sf-sales-pipeline' : ''}`}>
     <style>{SALES_MODE_STYLES}</style>
     <div className="sf-sales-content">
       {error && <p className="sf-sales-error" role="alert">{error}</p>}
