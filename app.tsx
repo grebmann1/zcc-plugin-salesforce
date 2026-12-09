@@ -7,7 +7,7 @@ import { AgentforcePreviewPanel } from './src/app/AgentforcePreviewPanel.js';
 import { CreateSalesforceProjectDialog } from './src/app/CreateSalesforceProjectDialog.js';
 import { GuardrailReview } from './src/app/GuardrailReview.js';
 import { OrgPicker } from './src/app/OrgPicker.js';
-import { fdeDestinations, SalesforceFdePanel, SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
+import { SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './src/app/SupportWorkMode.js';
 import { salesDestinationForPath, salesDestinationPath } from './src/app/sales-mode-model.js';
 import { supportDestinationForPath, supportDestinationPath } from './src/app/support-mode-model.js';
@@ -132,7 +132,7 @@ export default definePluginApp((app) => {
     component: SalesWorkMode,
     experimental_workMode: {
       sidebar: SalesWorkModeSidebar, sidebarLabel: 'Accounts and opportunities', listConnections: listProfileConnections, destinationPath: salesDestinationPath,
-      destinationForPath: salesDestinationForPath,
+      destinationForPath: salesDestinationForPath, basicHome: 'today',
       destinations: [
         { id: 'today', label: 'Today', icon: 'LayoutDashboard' },
         { id: 'pipeline', label: 'Pipeline', icon: 'BriefcaseBusiness' },
@@ -147,7 +147,7 @@ export default definePluginApp((app) => {
     id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' as const, component: SupportWorkMode,
     experimental_workMode: {
       sidebar: SupportWorkModeSidebar, sidebarLabel: 'Case queues', listConnections: listProfileConnections, destinationPath: supportDestinationPath,
-      destinationForPath: supportDestinationForPath,
+      destinationForPath: supportDestinationForPath, basicHome: 'queue',
       destinations: [
         { id: 'queue', label: 'My queue', icon: 'Headset' },
         { id: 'escalations', label: 'Escalations', icon: 'CircleAlert' },
@@ -158,15 +158,6 @@ export default definePluginApp((app) => {
     },
   };
   app.slots.navPanel(support);
-  const fde = {
-    id: 'fde', title: 'Salesforce FDE', icon: 'Wrench', placement: 'unlisted' as const, component: SalesforceFdePanel,
-    experimental_workMode: {
-      destinations: fdeDestinations, supportsRecordContext: false,
-      // The host renders the destinations. The project picker stays with the workbench.
-      sidebar: () => null,
-    },
-  };
-  app.slots.navPanel(fde);
   app.slots.sidebarFooterAction({
     id: 'orgs',
     title: 'Salesforce',

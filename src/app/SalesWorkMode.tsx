@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronRight,
-  CircleAlert, ExternalLink, LayoutDashboard, Pin, Plus, RefreshCw, Search, SquarePen,
+  ExternalLink, LayoutDashboard, Pin, Plus, RefreshCw, Search, SquarePen,
 } from 'lucide-react';
 import { useZccNavigate } from '@zana-ai/zcc-plugin-sdk/app';
 import { connectionOf, sameSalesId } from '../../lib/profile-records.js';
 import type { SalesAccount, SalesOpportunity, SalesSnapshot } from '../../lib/sales-view.js';
 import {
   SALES_PAGE_ID, isPastClose, recordDraftPrompt, salesOpportunityFilter, salesPagePath, salesRecordPath,
-  salesRoute, salesRouteDestination, type SalesPage,
+  salesRoute, salesRouteDestination, salesDestinationPath, type SalesPage,
 } from './sales-mode-model.js';
 import { useSalesModeData } from './sales-mode-data.js';
 import { type ProfilePageProps as PageProps, type PageContextNavigation, useRecordContext } from './profile-data.js';
@@ -16,7 +16,8 @@ import { SalesforcePicklist } from './components/SalesforcePicklist.js';
 import { ProfileOrgPicker } from './ProfileOrgPicker.js';
 import { RecordBotActions } from './RecordBotActions.js';
 import { useSalesRecordScope } from './sales-record-scope.js';
-import { SalesAgenda, useToday } from './SalesAgenda.js';
+import { SalesCalendar, UpcomingCloses, useToday } from './SalesAgenda.js';
+import { SalesCockpit } from './SalesCockpit.js';
 import { SALES_MODE_STYLES } from './sales-mode-styles.js';
 
 const orgPreference = 'salesforce:sales-mode:org';
@@ -50,11 +51,12 @@ function Heading({ title, caption, icon, tone = 'blue', actions }: {
   </header>;
 }
 
-function OpportunityTable({ rows, open, today }: {
-  rows: readonly SalesOpportunity[]; open: (record: SalesOpportunity) => void; today: string;
+function OpportunityTable({ rows, open, today, scrollLabel }: {
+  rows: readonly SalesOpportunity[]; open: (record: SalesOpportunity) => void; today: string; scrollLabel?: string;
 }) {
   if (!rows.length) return <p className="sf-sales-empty">No opportunities match this view.</p>;
-  return <div className="sf-sales-table-wrap"><table>
+  return <div className="sf-sales-table-wrap" role={scrollLabel ? 'region' : undefined} aria-label={scrollLabel}
+    tabIndex={scrollLabel ? 0 : undefined}><table>
     <thead><tr><th>Opportunity</th><th>Stage</th><th>Amount</th><th>Close date</th></tr></thead>
     <tbody>{rows.map(deal => <tr key={deal.id}>
       <td><button type="button" className="sf-sales-link" onClick={() => open(deal)}>{deal.name}</button>
@@ -306,41 +308,33 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
             onChange={filter => openPage(salesPagePath('pipeline', connectionOf(data.org), filter || undefined))} />
         </div>
         <p className="sf-sales-count">{rows.length} of {data.opportunities.length} opportunities</p>
-        <OpportunityTable rows={rows} open={openDeal} today={today} />
+        <OpportunityTable rows={rows} open={openDeal} today={today} scrollLabel="Pipeline opportunities" />
       </section>;
     }
 
-    const missing = data.opportunities.filter(row => !row.nextStep);
-    const overdue = data.opportunities.filter(row => isPastClose(row, today));
-    const attention = [...new Map([...missing.slice(0, 4), ...overdue].map(row => [row.id, row])).values()].slice(0, 6);
-    return <>
-      <div className="sf-sales-metrics">{([
-        ['Open opportunities', data.opportunities.length, undefined],
-        ['Missing a next step', missing.length, 'missing'],
-        ['Past close date', overdue.length, 'overdue'],
-      ] as const).map(([label, count, filter]) => <button key={label} type="button" className="sf-sales-card sf-sales-metric"
-        onClick={() => openPage(salesPagePath('pipeline', connectionOf(data.org), filter))}>
-        <span>{label}</span><strong>{count}</strong><ChevronRight size={14} aria-hidden="true"/>
-      </button>)}</div>
-      <div className="sf-sales-day-layout">
-      <SalesAgenda key={[connectionOf(data.org), scope, today].join('/')} org={data.org} today={today} scope={scope} opportunities={data.opportunities} pluginId={pluginId}
-        openDeal={id => openPage(salesRecordPath('Opportunity', connectionOf(data.org), id))}/>
-      <section className="sf-sales-card sf-sales-attention">
-        <div className="sf-cockpit-head"><h2>Needs attention</h2>
-          <button type="button" className="sf-sales-link" onClick={() => openPage(salesPagePath('pipeline', connectionOf(data.org)))}>Open pipeline <ArrowRight size={13} /></button>
-        </div>
-        {attention.map(row => <button type="button" className="sf-sales-row" key={row.id} onClick={() => openDeal(row)}>
-          <CircleAlert size={16} className="sf-sales-warn" />
-          <span><b>{row.name}</b><small>{[row.accountName, row.nextStep ? 'Past close date' : 'Next step missing'].filter(Boolean).join(' · ')}</small></span><ChevronRight size={14} />
-        </button>)}
-        {!attention.length && <p className="sf-sales-empty">No open opportunities need attention.</p>}
-      </section></div>
-    </>;
   }
+
+  const actions = <><SalesforcePicklist ariaLabel="Sales record scope" value={scope} onChange={setScope} searchable={false}
+    options={[{ value: 'mine', label: 'My records' }, { value: 'all', label: 'All visible records' }]} />
+    {selectOrg}{refreshButton}</>;
+  if (route.page === 'today' && !record) return <div className="sf-sales-mode sf-sales-today">
+    <style>{SALES_MODE_STYLES}</style>
+    <div className="sf-sales-content">
+      {error && <p className="sf-sales-error" role="alert">{error}</p>}
+      {snapshot?.truncated && <p className="sf-sales-muted">Showing up to 150 accounts and 150 open opportunities.</p>}
+      <SalesCockpit viewId={viewProfile?.id ?? 'salesforce/sales'} snapshot={snapshot} busy={busy} failed={Boolean(error)} today={today} actions={actions}
+        openPipeline={filter => openPage(salesDestinationPath(filter === 'missing' ? 'missing-next-step' : filter === 'overdue' ? 'past-close' : 'pipeline',
+          snapshot ? connectionOf(snapshot.org) : undefined))} openDeal={openDeal}
+        calendar={compact => <SalesCalendar compact={compact} pluginId={pluginId} org={snapshot?.org} scope={scope} refreshedAt={snapshot?.fetchedAt} />}
+        upcomingCloses={snapshot ? <UpcomingCloses resized key={[connectionOf(snapshot.org), scope, today].join('/')}
+          org={snapshot.org} today={today} scope={scope} pluginId={pluginId} refreshedAt={snapshot.fetchedAt}
+          openDeal={id => openPage(salesRecordPath('Opportunity', connectionOf(snapshot.org), id))} /> : undefined} />
+    </div>
+  </div>;
 
   const title = { today: 'Today', pipeline: 'Pipeline', accounts: 'Accounts' }[route.page];
   const Icon = { today: LayoutDashboard, pipeline: BriefcaseBusiness, accounts: Building2 }[route.page];
-  return <div className="sf-sales-mode">
+  return <div className={`sf-sales-mode${route.page === 'pipeline' && !record ? ' sf-sales-pipeline' : ''}`}>
     <style>{SALES_MODE_STYLES}</style>
     <div className="sf-sales-content">
       {error && <p className="sf-sales-error" role="alert">{error}</p>}
@@ -348,12 +342,9 @@ export function SalesWorkMode({ pluginId, subPath, viewProfile }: PageProps) {
       {snapshot && item && record && key ? recordView(snapshot, item, key, record.object) : <>
         <Heading title={title} icon={<Icon size={21} />} tone={route.page === 'pipeline' ? 'violet' : route.page === 'accounts' ? 'teal' : 'blue'}
           caption={snapshot ? `Salesforce · Read ${new Date(snapshot.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Salesforce'}
-          actions={<><SalesforcePicklist ariaLabel="Sales record scope" value={scope} onChange={setScope} searchable={false}
-            options={[{ value: 'mine', label: 'My records' }, { value: 'all', label: 'All visible records' }]} />
-            {selectOrg}{refreshButton}</>} />
+          actions={actions} />
         {snapshot ? (record ? <p className="sf-sales-empty" role="status">This Salesforce record is unavailable.</p> : listView(snapshot))
           : !error && <p className="sf-sales-empty" role="status">{busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>}
-        {!snapshot && route.page === 'today' && <SalesAgenda pluginId={pluginId} scope={scope} today={today} opportunities={[]} openDeal={() => {}}/>}
       </>}
     </div>
   </div>;

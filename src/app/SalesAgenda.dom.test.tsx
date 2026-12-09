@@ -1,117 +1,97 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SalesAgenda, localDay, useToday } from './SalesAgenda.js';
-import type { SalesOpportunity } from '../../lib/sales-view.js';
+import { SalesCalendar, UpcomingCloses, localDay, useToday } from './SalesAgenda.js';
 import type { AgendaItem } from '../../lib/sales-agenda.js';
 
-const {rpc,calendar} = vi.hoisted(() => ({rpc:vi.fn(), calendar:vi.fn()}));
-vi.mock('@zana-ai/zcc-plugin-sdk/app',()=>({callPluginRpc:(id:string, ...args:unknown[])=>id === 'zana-google-connector' ?
-  (calendar(...args) ?? Promise.resolve({state:'connected',items:[],more:false})) : rpc(id,...args)}));
-const org = {id:'00D000000000001AAA',label:'Raccoon',origin:'https://crm.example.test'};
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock('@zana-ai/zcc-plugin-sdk/app', () => ({ callPluginRpc: rpc }));
+const org = { id: '00D000000000001AAA', label: 'Raccoon', origin: 'https://crm.example.test' };
 const today = '2026-03-06';
-const props = {pluginId:'salesforce',org,today,scope:'mine' as const,opportunities:[] as SalesOpportunity[],openDeal:vi.fn()};
-const timed: AgendaItem = {id:'00U000000000001AAA',title:'Renewal discovery',kind:'event',when:new Date(today+'T10:30:00').toISOString(),account:''};
-const deal: AgendaItem = {id:'006000000000001AAA',title:'License renewal',kind:'close',when:'2026-03-08',account:'Redwood'};
-const source = (items:AgendaItem[] = [], unavailable=false, more=false) => ({items,unavailable,more});
-afterEach(()=>{cleanup();vi.resetAllMocks()});
-describe('Sales agenda day navigation',()=>{
+const props = { pluginId: 'salesforce', org, today, scope: 'mine' as const, openDeal: vi.fn() };
+const deal: AgendaItem = { id: '006000000000001AAA', title: 'License renewal', kind: 'close', when: '2026-03-08', account: 'Redwood' };
+const source = (items: AgendaItem[] = [], unavailable = false, more = false) => ({ items, unavailable, more });
+const reply = (events = source(), closes = source()) => ({ ok: true, value: { events, closes } });
+
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.resetAllMocks(); });
+
+describe('Sales cockpit schedule', () => {
   it('rolls the current day forward when the page stays open overnight', () => {
     vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date(2026, 2, 6, 23, 59, 59, 900));
-      const hook = renderHook(useToday);
-      expect(hook.result.current).toBe('2026-03-06');
-      act(() => vi.advanceTimersByTime(100));
-      expect(hook.result.current).toBe('2026-03-07');
-      hook.unmount();
-    } finally { vi.useRealTimers(); }
+    vi.setSystemTime(new Date(2026, 2, 6, 23, 59, 59));
+    const { result } = renderHook(useToday);
+    expect(result.current).toBe(today);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current).toBe('2026-03-07');
   });
-  it('shows a local week, opens records, filters by day and restores the week',async()=>{
-    const allDay:AgendaItem = {...timed,id:'00U000000000002AAA',title:'Summit',kind:'all-day',when:'2026-03-07'};
-    rpc.mockResolvedValue({ok:true,value:{events:source([timed,allDay]),closes:source([deal])}});
-    render(<SalesAgenda {...props}/>);
-    const event = await screen.findByRole('link',{name:/Renewal discovery/});
-    expect(event.getAttribute('href')).toBe(org.origin+'/lightning/r/Event/'+timed.id+'/view');
-    expect(screen.getByRole('link',{name:/Summit/}).textContent).toContain('All day');
-    fireEvent.click(screen.getByRole('button',{name:/License renewal/}));expect(props.openDeal).toHaveBeenCalledWith(deal.id);
-    const day=within(screen.getByRole('group')).getAllByRole('button')[0];
-    fireEvent.click(day);expect(day.getAttribute('aria-pressed')).toBe('true');expect(screen.queryByText(deal.title)).toBeNull();
-    fireEvent.click(day);expect(screen.getByText(deal.title)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group')).getAllByRole('button')[5]);
-    expect(screen.getByText('Nothing scheduled for this day')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Show full week'}));expect(screen.getByText(deal.title)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Next seven days'}));await screen.findByText('Nothing scheduled for these seven days');
-    expect(rpc).toHaveBeenLastCalledWith('salesforce','sales.agenda',expect.objectContaining({firstDay:'2026-03-13'}));
-    fireEvent.click(screen.getByRole('button',{name:'Previous seven days'}));await screen.findByText(deal.title);
-    fireEvent.click(screen.getByRole('button',{name:'Previous seven days'}));await screen.findByText('Nothing scheduled for these seven days');
-    fireEvent.click(screen.getByRole('button',{name:'Today',exact:true}));await screen.findByText(deal.title);
-    expect(localDay(new Date(2027,0,2,23))).toBe('2027-01-02');
+
+  it('renders Google and Salesforce together with a date-scoped event link and duration', async () => {
+    rpc.mockImplementation(async (_id, method, args) => {
+      const when = new Date(args.start + 10 * 3_600_000).toISOString();
+      if (method === 'desktop.calendarAgenda') return { state: 'connected', items: [{ id: 'google', title: 'Planning', when, allDay: false }] };
+      const until = new Date(args.start + 11 * 3_600_000).toISOString();
+      return reply(source([
+        { id: '00U000000000001AAA', title: 'Discovery workshop', kind: 'event', when, until, account: '' },
+        { id: '00U000000000002AAA', title: 'Offsite', kind: 'all-day', when: args.firstDay, account: '' },
+      ]));
+    });
+    render(<SalesCalendar {...props} />);
+    const calendar = screen.getByRole('region', { name: 'Google Calendar' });
+    const meeting = await within(calendar).findByRole('button', { name: /^Discovery workshop · Salesforce/ });
+    expect(meeting.style.height).toBe('48px');
+    expect(await within(calendar).findByRole('button', { name: /^Planning/ })).toBeTruthy();
+    expect(within(calendar).getByRole('button', { name: 'Offsite · Salesforce' })).toBeTruthy();
+    fireEvent.click(meeting);
+    expect(within(calendar).getByRole('link', { name: 'Open in Salesforce' }).getAttribute('href')).toBe(
+      org.origin + '/lightning/r/Event/00U000000000001AAA/view');
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Next week' }));
+    const next = new Date();
+    next.setDate(next.getDate() + 7);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('salesforce', 'sales.agenda', expect.objectContaining({
+      section: 'events', orgId: org.id, scope: 'mine', firstDay: localDay(next)
+    })));
   });
-  it('jumps from a quiet week to the week of the next known opportunity close', async () => {
-    rpc.mockResolvedValueOnce({ok:true,value:{events:source(),closes:source()}})
-      .mockResolvedValueOnce({ok:true,value:{events:source(),closes:source([{...deal,when:'2026-03-29'}])}});
-    render(<SalesAgenda {...props} opportunities={[{closeDate:'2026-03-29'} as SalesOpportunity]}/>);
-    fireEvent.click(await screen.findByRole('button',{name:/Next opportunity close/}));
-    await screen.findByText(deal.title);
-    expect(rpc).toHaveBeenLastCalledWith('salesforce','sales.agenda',expect.objectContaining({firstDay:'2026-03-27'}));
+
+  it('drops delayed results from the previous Salesforce org and preserves Google authorization', async () => {
+    let finishOld!: (value: unknown) => void;
+    rpc.mockImplementation((_id, method, args) => {
+      if (method === 'desktop.calendarAgenda') return Promise.resolve({ state: 'disconnected' });
+      if (args.orgId === org.id) return new Promise(resolve => { finishOld = resolve; });
+      return Promise.resolve(reply(source([], true)));
+    });
+    const view = render(<SalesCalendar {...props} />);
+    const authorize = await screen.findByRole('button', { name: 'Authorize Google Calendar' });
+    view.rerender(<SalesCalendar {...props} org={{ ...org, id: '00D000000000002AAA' }} scope="all" />);
+    await screen.findByText('Salesforce meetings are unavailable.');
+    await act(async () => finishOld(reply(source([
+      { id: '00U000000000001AAA', title: 'Old org meeting', kind: 'event', when: new Date().toISOString(), account: '' }
+    ]))));
+    expect(screen.queryByRole('button', { name: /^Old org meeting/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Authorize Google Calendar' })).toBe(authorize);
   });
-  it('reports source failures, incomplete weeks and connection errors distinctly',async()=>{
-    rpc.mockResolvedValueOnce({ok:true,value:{events:source([],true),closes:source([deal],false,true)}})
-      .mockResolvedValueOnce({ok:true,value:{events:source(),closes:source([],true)}}).mockResolvedValueOnce({ok:false,error:'Read failed'});
-    render(<SalesAgenda {...props}/>);
-    await screen.findByText(/Salesforce events are unavailable/);expect(screen.getByText(deal.title)).toBeTruthy();
+
+  it('previews close dates, expands the list and opens the selected opportunity', async () => {
+    const items = Array.from({ length: 5 }, (_, index) => ({ ...deal, id: deal.id + index, title: deal.title + ' ' + index }));
+    rpc.mockResolvedValue(reply(source(), source(items, false, true)));
+    render(<UpcomingCloses {...props} />);
+    expect(await screen.findByText(items[0].title)).toBeTruthy();
+    expect(screen.queryByText(items[4].title)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(items[4].title) }));
+    expect(props.openDeal).toHaveBeenCalledWith(items[4].id);
     expect(screen.getByText(/Showing up to 100/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Next seven days'}));await screen.findByText(/Opportunity close dates are unavailable/);
-    expect(screen.queryByText('Nothing scheduled for these seven days')).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'Next seven days'}));await screen.findByRole('alert');expect(screen.getByText('Read failed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.queryByText(items[4].title)).toBeNull();
+    expect(rpc).toHaveBeenCalledWith('salesforce', 'sales.agenda', expect.objectContaining({
+      section: 'closes', firstDay: today, end: new Date('2026-03-13T00:00:00').getTime(), scope: 'mine',
+    }));
   });
-});
 
-it('opens connector setup and preserves Salesforce entries', async () => {
-  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
-  calendar.mockRejectedValue(new Error('unknown rpc zana-google-connector.desktop.calendarAgenda'));
-  render(<SalesAgenda {...props}/>);
-  const link=await screen.findByRole('link',{name:/Find Zana Google Connector/});
-  expect(link.getAttribute('href')).toBe('/extensions/plugins');
-  expect(screen.getByText(timed.title)).toBeTruthy();
-});
-it('sorts Google and Salesforce meetings, including a multi-day event that began before the week', async () => {
-  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
-  calendar.mockResolvedValue({state:'connected',more:false,items:[
-    {id:'prior',title:'Offsite',when:'2026-03-05',until:'2026-03-07',allDay:true},
-    {id:'google',title:'Design review',when:new Date(today+'T08:00:00').toISOString(),allDay:false}
-  ]});
-  render(<SalesAgenda {...props}/>);
-  await screen.findByText('Design review'); await screen.findByText(timed.title);
-  expect([...document.querySelectorAll('.sf-agenda-entry strong')].map(el=>el.textContent)).toEqual(['Offsite','Design review',timed.title]);
-});
-it('offers reconnect on expiry and reports a failed read separately from an empty calendar',async()=>{
-  rpc.mockResolvedValue({ok:true,value:{events:source(),closes:source()}});
-  calendar.mockResolvedValueOnce({state:'unavailable'}).mockResolvedValueOnce({state:'expired'});
-  render(<SalesAgenda {...props}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Retry'}));
-  expect(await screen.findByRole('button',{name:/Reconnect Google Calendar/})).toBeTruthy();
-  expect(screen.queryByText('Nothing scheduled for these seven days')).toBeNull();
-});
-
-it('can connect Google Calendar before choosing a Salesforce org',async()=>{
-  calendar.mockResolvedValue({state:'disconnected'});
-  render(<SalesAgenda {...props} org={undefined}/>);
-  expect(await screen.findByRole('button',{name:/Authorize Google Calendar/})).toBeTruthy();
-  expect(rpc).not.toHaveBeenCalled();
-});
-
-it('opens connector consent only on click and keeps Salesforce meetings after cancellation', async () => {
-  calendar.mockImplementation((method:string) => Promise.resolve({state:method === 'desktop.connect' ? 'opened' : 'disconnected'}));
-  rpc.mockResolvedValue({ok:true,value:{events:source([timed]),closes:source()}});
-  render(<SalesAgenda {...props}/>);
-  const authorize = await screen.findByRole('button',{name:'Authorize Google Calendar'});
-  expect(calendar).not.toHaveBeenCalledWith('desktop.connect',{});
-  fireEvent.click(authorize);
-  expect(await screen.findByText(/Finish authorization/)).toBeTruthy();
-  fireEvent.focus(window);
-  expect(await screen.findByRole('button',{name:'Authorize Google Calendar'})).toBeTruthy();
-  expect(await screen.findByText(timed.title)).toBeTruthy();
-  expect(calendar.mock.calls.filter(([method]) => method === 'desktop.connect')).toHaveLength(1);
+  it('reports an empty close range separately from a failed close read', async () => {
+    rpc.mockResolvedValueOnce(reply()).mockResolvedValueOnce({ ok: false, error: 'Read failed' });
+    const view = render(<UpcomingCloses {...props} />);
+    await screen.findByText('No open opportunities close in the next 7 days.');
+    view.rerender(<UpcomingCloses {...props} scope="all" />);
+    await screen.findByText('Opportunity close dates are unavailable.');
+  });
 });

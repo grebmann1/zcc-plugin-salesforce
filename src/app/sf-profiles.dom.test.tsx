@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { choosePicklistValue, selectPicklistOption } from '../test/picklist.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './SalesWorkMode.js';
@@ -91,7 +91,10 @@ describe('Salesforce profile surfaces', () => {
       {ok:true,value:method === 'support.queues' ? {queues:[]} : {org,cases:[ordinary,escalated],more:true}});
     render(<SupportWorkMode {...props} subPath={'queue~'+org.id+'~all'}/>);
     const urgent = await screen.findByRole('button',{name:'Service interrupted',description:/00101.*Redwood.*High priority.*New/});
-    expect(screen.getAllByRole('heading',{level:2}).map(h=>h.textContent)).toEqual(['Escalated 1','Other open cases 1']);
+    const canvas = screen.getByRole('region', { name: 'Support canvas' });
+    const queue = within(within(canvas).getByRole('region', { name: 'Case queue' }));
+    expect(queue.getAllByRole('heading',{level:2}).map(h=>h.textContent)).toEqual(['Cases','Escalated 1','Other open cases 1']);
+    expect(within(canvas).getByRole('region', { name: 'Google Calendar' })).toBeTruthy();
     expect(screen.getByText(/Most recent 150/)).toBeTruthy();
     fireEvent.click(urgent);go('support','case~'+org.id+'~'+escalated.id);
     fireEvent.change(screen.getByLabelText('Search cases'),{target:{value:'offline'}});
@@ -166,6 +169,48 @@ describe('Salesforce profile surfaces', () => {
     expect(screen.queryByLabelText('Record context')).toBeNull();
     ui.rerender(<SalesWorkMode {...props} subPath={'account~'+org.id+'~'+account.id}/>);
     await screen.findByRole('heading',{name:'Open opportunities'}); click(deal.name); go('sales',key);
+  });
+
+  it('keeps Google Calendar visible while Salesforce loads or has no selected org', async () => {
+    rpc.mockImplementation(async (_plugin, method) => {
+      if (method === 'sales.orgs') return [org];
+      if (method === 'desktop.calendarAgenda') return { state: 'connected', items: [] };
+      throw new Error('Unexpected CRM query');
+    });
+    render(<SalesWorkMode {...props} viewProfile={{ ...viewProfile, connectionId: undefined }} subPath="today" />);
+    expect(await screen.findByText('Choose a connected Salesforce org.')).toBeTruthy();
+    expect(await screen.findByText('No events today.')).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: 'Search opportunities' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('orders and filters the opportunity queue, keeps the pipeline link and supports keyboard search', async () => {
+    const sample = [
+      ...Array.from({ length: 7 }, (_, index) => ({
+        ...deal, id: String(index), name: 'Deal ' + index, nextStep: 'Schedule demo', closeDate: '2099-01-01'
+      })),
+      { ...deal, name: 'Overdue renewal' },
+      { ...deal, id: 'missing', name: 'Missing renewal', closeDate: '2099-01-01' }
+    ];
+    rpc.mockImplementation(async (_plugin, method) => {
+      if (method === 'sales.orgs') return [org];
+      if (method === 'desktop.calendarAgenda') throw new Error('Calendar is offline');
+      if (method === 'sales.snapshot') return { ok: true, snapshot: { org, accounts: [account], opportunities: sample, fetchedAt: 100 } };
+      return { ok: true };
+    });
+    render(<SalesWorkMode {...props} subPath={'today~' + org.id} />);
+    const overdue = await screen.findByRole('button', { name: /Overdue renewal/ });
+    const missing = screen.getByRole('button', { name: /Missing renewal/ });
+    expect(overdue.compareDocumentPosition(missing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click('Open full pipeline');
+    go('sales', 'pipeline~' + org.id);
+    click('Past close');
+    expect(screen.queryByRole('button', { name: /Missing renewal/ })).toBeNull();
+    fireEvent.keyDown(window, { key: '/' });
+    const search = screen.getByRole('searchbox', { name: 'Search opportunities' });
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'none' } });
+    expect(screen.getByText('No opportunities match this view.')).toBeTruthy();
+    expect(await screen.findByText('Google Calendar is unavailable.')).toBeTruthy();
   });
 
   it.each([
