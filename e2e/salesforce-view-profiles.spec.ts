@@ -108,10 +108,24 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   },
 });
-test.use({ e2e: true, initialConfig: { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' } });
+const viewConfig = { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' };
+test.use({ e2e: true, initialConfig: viewConfig });
 
 test.describe('Pipeline scrolling', () => {
-  test.use({ extraOpportunityCount: 48 });
+  test.use({
+    extraOpportunityCount: 48,
+    initialConfig: {
+      ...viewConfig,
+      viewProfilePreferences: {
+        entries: {
+          'salesforce/sales': {
+            provider: 'salesforce/sales', name: 'Sales', home: 'today', basicHome: 'pipeline', showContext: true,
+            destinations: [{ id: 'today', visible: true }, { id: 'pipeline', visible: true, basic: true }],
+          },
+        },
+      },
+    },
+  });
 
   for (const mode of ['Advanced', 'Basic'] as const) {
     test(`keeps controls and column headings visible in ${mode}`, async ({ app }) => {
