@@ -13,7 +13,8 @@ const accountId = '001000000000001AAA';
 const dealId = '006000000000001AAA';
 const upcomingId = '006000000000002AAA';
 const caseId = '500000000000001AAA';
-const calendarId = 'zana-google-connector';
+const calendarId = 'e2e-calendar-source';
+const calendarLabel = 'Fixture Google Calendar';
 const longDealPrefix = 'Redwood Cold Chain regional warehouse and distribution network';
 const longDeals = [
   { Id: '006000000000003AAA', Name: `${longDealPrefix} – Safety audit` },
@@ -30,6 +31,7 @@ function seedCalendar(home: string) {
   }));
   writeFileSync(join(rootDir, 'server.mjs'), `
     export default function plugin(zcc) {
+      zcc.rpc.method('desktop.calendarSource', () => ({ version: 1, label: ${JSON.stringify(calendarLabel)} }));
       zcc.rpc.method('desktop.calendarAgenda', ({ start, end }) => {
         if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end <= start || end - start > 25 * 3_600_000) throw Error('Expected a civil day');
         return { state: 'connected', items: [{ id: 'evt-1', title: 'Calendar planning',
@@ -239,6 +241,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   await page.getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sales', exact: true })).toBeVisible();
   const calendar = page.getByRole('region', { name: 'Google Calendar' });
+  await selectPicklistValue(calendar.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
   await expect(calendar.getByText('Calendar planning')).toBeVisible();
   await calendar.getByRole('button', { name: 'Next week' }).click();
   await expect(calendar.getByRole('heading', { name: 'Agenda', exact: true })).toBeVisible();
@@ -276,7 +279,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   await timeline.getByRole('button', { name: /Renewal call · Salesforce/ }).click();
   await expect(calendar.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', /Event\/00U000000000002AAA\/view$/);
   await calendar.getByRole('button', { name: 'Close event details' }).click();
-  await selectPicklistValue(calendar.getByRole('button', { name: 'Calendar source' }), { label: 'Direct Google connection' });
+  await selectPicklistValue(calendar.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
   await calendar.getByRole('button', { name: 'Now' }).click();
   await expect(closes.getByRole('heading', { name: 'Upcoming closes' })).toBeVisible();
   await closes.getByRole('button', { name: /License renewal/ }).click();
@@ -302,6 +305,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   const cockpit = page.locator('.sf-sales-cockpit');
   const today = page.locator('.sf-sales-today');
   const calendar = canvas.getByRole('region', { name: 'Google Calendar' });
+  await selectPicklistValue(calendar.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
   const agenda = canvas.locator('[data-block="agenda"]');
   const opportunities = canvas.locator('[data-block="opportunities"]');
   const plane = canvas.locator('.zcc-canvas-plane');
@@ -519,6 +523,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await search.press('Enter');
   await expect(orgPicker).toHaveText('crm-fixture');
   const agenda = page.getByRole('region', { name: 'Google Calendar' });
+  await selectPicklistValue(agenda.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
   const workshop = agenda.getByRole('button', { name: /Discovery workshop · Salesforce/ });
   await workshop.click();
   await expect(agenda.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', /Event\/00U000000000001AAA\/view$/);
@@ -610,6 +615,7 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
   await expect(canvas.getByRole('button', { name: 'Router offline' })).toBeVisible();
   const agenda = canvas.getByRole('region', { name: 'Google Calendar' });
+  await selectPicklistValue(agenda.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
   await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
   const resize = canvas.getByRole('button', { name: 'Resize from bottom Agenda', exact: true });
   await expect(resize).toHaveCount(0);
