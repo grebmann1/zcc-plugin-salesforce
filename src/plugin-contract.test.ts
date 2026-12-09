@@ -185,7 +185,6 @@ describe('salesforce plugin contract', () => {
       { id: 'orgs', title: 'Salesforce', icon: 'Cloud', placement: 'sidebar' },
       { id: 'sales', title: 'Sales', icon: 'BriefcaseBusiness', placement: 'unlisted' },
       { id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' },
-      { id: 'fde', title: 'Salesforce FDE', icon: 'Wrench', placement: 'unlisted' },
     ]);
     expect(set.sidebarFooterActions).toMatchObject([{ id: 'orgs', title: 'Salesforce', icon: 'Cloud' }]);
     const footerToPanel = vi.fn();

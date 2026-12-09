@@ -22,7 +22,7 @@ describe('Sales agenda', () => {
       { ...event, Id:'wrong' }, { ...event, StartDateTime:'bad' }])).mockResolvedValueOnce(result([close]));
     const reply = await read();
     expect(query.mock.calls[0][0]).toContain('FROM Event USING SCOPE mine');
-    expect(query.mock.calls[0][0]).toContain('StartDateTime >= 2026-03-06T08:00:00.000Z AND StartDateTime < 2026-03-13T07:00:00.000Z');
+    expect(query.mock.calls[0][0]).toContain('StartDateTime < 2026-03-13T07:00:00.000Z AND (EndDateTime > 2026-03-06T08:00:00.000Z');
     expect(query.mock.calls[0][0]).toContain('ActivityDate >= 2026-03-06 AND ActivityDate < 2026-03-13');
     expect(query.mock.calls[1][0]).toContain('FROM Opportunity USING SCOPE mine WHERE IsClosed = false AND CloseDate >= 2026-03-06');
     expect(query.mock.calls.every(([soql,options]) => options?.alias === org.username && soql.endsWith('LIMIT 101'))).toBe(true);
@@ -42,9 +42,25 @@ describe('Sales agenda', () => {
   });
   it('rejects malformed and unbounded selections before querying', async () => {
     const {read,query} = setup();
-    for(const patch of [{firstDay:'invalid'}, {firstDay:'2026-02-31'}, {start:'TODAY'}, {end:Infinity}, {end:week.end+86_400_000}, {scope:'team'}, {orgId:'invalid'}]) {
+    for(const patch of [{firstDay:'invalid'}, {firstDay:'2026-02-31'}, {start:'TODAY'}, {end:Infinity},
+      {end:week.end+86_400_000}, {scope:'team'}, {orgId:'invalid'}, {section:'other'}, {section:'events'}]) {
       expect(await read({...week,...patch})).toMatchObject({ok:false});
     }
     expect(query).not.toHaveBeenCalled();
+  });
+  it('reads timed meetings with their end time or upcoming closes independently', async () => {
+    const { query, read } = setup();
+    query.mockResolvedValueOnce(result([{ ...event, EndDateTime: '2026-03-08T15:30:00Z' }]));
+    expect(await read({ ...week, firstDay:'2026-03-08', start:Date.parse('2026-03-08T08:00:00Z'),
+      end:Date.parse('2026-03-09T07:00:00Z'), section:'events' })).toMatchObject({
+      ok:true, value:{events:{items:[{ until:'2026-03-08T15:30:00Z' }]},closes:{items:[]}},
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    query.mockResolvedValueOnce(result([close]));
+    expect(await read({ ...week, section:'closes' })).toMatchObject({
+      ok:true, value:{events:{items:[]},closes:{items:[{ title:'Renewal' }]}},
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1][0]).toContain('FROM Opportunity');
   });
 });

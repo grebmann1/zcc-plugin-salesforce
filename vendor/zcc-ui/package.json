@@ -20,6 +20,16 @@
       "types": "./src/popover-picklist.tsx",
       "source": "./src/popover-picklist.tsx",
       "default": "./src/popover-picklist.tsx"
+    },
+    "./calendar-agenda": {
+      "types": "./src/calendar-agenda.tsx",
+      "source": "./src/calendar-agenda.tsx",
+      "default": "./src/calendar-agenda.tsx"
+    },
+    "./cockpit-canvas": {
+      "types": "./src/cockpit-canvas.tsx",
+      "source": "./src/cockpit-canvas.tsx",
+      "default": "./src/cockpit-canvas.tsx"
     }
   },
   "scripts": {

@@ -1,3 +1,6 @@
+import { CockpitCanvas, createCockpitLayout } from '@zana-ai/zcc-ui/cockpit-canvas';
+import { calendarAgendaPresentation } from '@zana-ai/zcc-ui/calendar-agenda';
+import { GoogleCalendarAgenda } from './GoogleCalendarAgenda.js';
 import { useEffect, useId, useState } from 'react';
 import {
   ArrowLeft, BookOpen, CircleAlert, ChevronRight, ExternalLink, Headset, Inbox, Layers, Pin,
@@ -128,6 +131,12 @@ function Knowledge({ data, term }: { data: KnowledgeList; term: string }) {
     {!visible.length && <p className="sf-sales-empty">{term ? 'No articles match your search.' : 'No published articles.'}</p>}</>;
 }
 
+const supportLayout = createCockpitLayout({
+  summary: { id: 'summary', height: 169, narrowHeight: 220 },
+  main: [{ id: 'queue', height: 470 }],
+  side: [{ id: 'agenda', height: 525, narrowHeight: 368 }],
+});
+
 export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageProps) {
   const navigate = useZccNavigate() as Navigate;
   const route = supportRoute(subPath);
@@ -148,37 +157,75 @@ export function SupportWorkMode({ pluginId, subPath, viewProfile }: ProfilePageP
   const title = route.page === 'queue' ? queueName ?? pageTitle : pageTitle;
   const term = search.trim().toLowerCase();
   const visible = cases.value?.cases.filter(row => `${row.number} ${row.subject} ${row.account}`.toLowerCase().includes(term)) ?? [];
-  return <div className="sf-sales-mode"><style>{SALES_MODE_STYLES}</style><div className="sf-sales-content">
-    {detail.value ? <CaseRecord key={route.recordId} detail={detail.value} viewProfile={viewProfile} navigate={navigate} openPage={openPage} showContext={viewProfile?.showContext !== false} /> : <>
-      <header className="sf-sales-heading">
-        <span className="sf-sales-icon" data-tone="teal"><Icon size={21} /></span>
-        <div className="sf-sales-heading-copy"><h1>{route.recordId ? 'Case' : title}</h1><p>Salesforce Support</p></div>
-        <div className="sf-sales-actions">
-          <ProfileOrgPicker orgs={orgs.value} connectionId={orgId} onChange={id => {
-            viewProfile?.setConnection(id);
-            const destination = route.filter === 'all' ? 'all-open' : route.filter === 'queued' ? 'queued' : route.page;
-            openPage(supportDestinationPath(destination, id));
-          }} />
-          <button type="button" className="sf-sales-button" disabled={resource.busy || orgs.busy} onClick={() => setVersion(value => value + 1)}><RefreshCw size={14} /> Refresh</button>
+  const actions = (
+    <div className="sf-sales-actions">
+      <ProfileOrgPicker orgs={orgs.value} connectionId={orgId} onChange={id => {
+        viewProfile?.setConnection(id);
+        const destination = route.filter === 'all' ? 'all-open' : route.filter === 'queued' ? 'queued' : route.page;
+        openPage(supportDestinationPath(destination, id));
+      }} />
+      <button type="button" className="sf-sales-button" disabled={resource.busy || orgs.busy} onClick={() => setVersion(value => value + 1)}><RefreshCw size={14} /> Refresh</button>
+    </div>
+  );
+  const listing = <>
+    {orgs.error && <p className="sf-sales-error" role="alert">{orgs.error}</p>}
+    {resource.error ? <p className="sf-sales-error" role="alert">{resource.error}</p> : !orgId || resource.busy ?
+      <p className="sf-sales-empty" role="status">{resource.busy || orgs.busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>
+      : <section className="sf-sales-card sf-sales-list">
+        <div className="sf-sales-toolbar">
+          <label className="sf-sales-search"><Search size={15} /><input aria-label={knowledge ? 'Search articles' : 'Search cases'} placeholder={knowledge ? 'Search articles' : 'Search cases'} value={search} onChange={event => setSearch(event.target.value)} /></label>
+          {route.page === 'queue' && <SalesforcePicklist ariaLabel="Case queue" value={route.filter} searchPlaceholder="Search queues…"
+            options={[{ value: 'mine', label: 'Assigned to me' }, { value: 'all', label: 'All open cases' }, { value: 'queued', label: 'Queue-owned cases' },
+              ...(groups.value?.queues ?? []).map(group => ({ value: group.id, label: group.name }))]}
+            onChange={value => openPage(queuePath(orgId, value))} />}
         </div>
-      </header>
-      {orgs.error && <p className="sf-sales-error" role="alert">{orgs.error}</p>}
-      {resource.error ? <p className="sf-sales-error" role="alert">{resource.error}</p> : !orgId || resource.busy ?
-        <p className="sf-sales-empty" role="status">{resource.busy || orgs.busy ? 'Loading Salesforce…' : 'Choose a connected Salesforce org.'}</p>
-        : <section className="sf-sales-card sf-sales-list">
-          <div className="sf-sales-toolbar">
-            <label className="sf-sales-search"><Search size={15} /><input aria-label={knowledge ? 'Search articles' : 'Search cases'} placeholder={knowledge ? 'Search articles' : 'Search cases'} value={search} onChange={event => setSearch(event.target.value)} /></label>
-            {route.page === 'queue' && <SalesforcePicklist ariaLabel="Case queue" value={route.filter} searchPlaceholder="Search queues…"
-              options={[{ value: 'mine', label: 'Assigned to me' }, { value: 'all', label: 'All open cases' }, { value: 'queued', label: 'Queue-owned cases' },
-                ...(groups.value?.queues ?? []).map(group => ({ value: group.id, label: group.name }))]}
-              onChange={value => openPage(queuePath(orgId, value))} />}
-          </div>
+        <div className="sf-sales-cockpit-rows">
           {articles.value && <Knowledge data={articles.value} term={term} />}
           {cases.value && <>
             <p className="sf-sales-count">{visible.length} {visible.length === 1 ? 'case' : 'cases'}{cases.value.more ? ' · Most recent 150' : ''}</p>
             {visible.length ? <CaseQueue cases={visible} openCase={id => openPage(casePath(orgId, id))}/> : <p className="sf-sales-empty">{term ? 'No cases match your search.' : route.page === 'escalations' ? 'No open escalations.' : 'No open cases in this queue.'}</p>}
           </>}
-        </section>}
+        </div>
+      </section>}
+  </>;
+  if (route.page === 'queue' && !route.recordId) {
+    const summary = <header className="sf-sales-hero sf-support-hero">
+      <div className="sf-sales-hero-art" aria-hidden="true"><span className="sf-sales-hero-trace" /></div>
+      <div className="sf-sales-hero-main">
+        <p>Salesforce Support</p>
+        <h1>{title}</h1>
+        {actions}
+      </div>
+      {cases.value && <div className="sf-sales-hero-summary">
+        <p>{cases.value.more ? 'Most recent open cases' : 'Open cases in this queue'}</p>
+        <strong>{cases.value.cases.length}{cases.value.more ? '+' : ''}</strong>
+      </div>}
+    </header>;
+    return <div className="sf-sales-mode sf-sales-today">
+      <style>{SALES_MODE_STYLES}</style>
+      <CockpitCanvas label="Support canvas" className="sf-sales-cockpit"
+        storageKey={`salesforce:support-canvas:v1:${viewProfile?.id ?? 'support'}`} defaultLayout={supportLayout}
+        cards={[
+          { id: 'summary', title: 'Support summary', minWidth: 230, minHeight: 135, render: () => summary },
+          { id: 'queue', title: 'Case queue', minWidth: 250, minHeight: 230, render: () => (
+            <section className="sf-sales-card sf-support-queue" aria-label="Case queue">
+              <header className="sf-cockpit-head"><h2>Cases</h2></header>
+              {listing}
+            </section>
+          ) },
+          { id: 'agenda', title: 'Agenda', minWidth: 235, minHeight: 310,
+            render: size => <GoogleCalendarAgenda compact={calendarAgendaPresentation(size) === 'list'} /> },
+        ]} />
+    </div>;
+  }
+  return <div className="sf-sales-mode"><style>{SALES_MODE_STYLES}</style><div className="sf-sales-content">
+    {detail.value ? <CaseRecord key={route.recordId} detail={detail.value} viewProfile={viewProfile} navigate={navigate} openPage={openPage} showContext={viewProfile?.showContext !== false} /> : <>
+      <header className="sf-sales-heading">
+        <span className="sf-sales-icon" data-tone="teal"><Icon size={21} /></span>
+        <div className="sf-sales-heading-copy"><h1>{route.recordId ? 'Case' : title}</h1><p>Salesforce Support</p></div>
+        {actions}
+      </header>
+      {listing}
     </>}
   </div></div>;
 }

@@ -1,17 +1,16 @@
-import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Flag } from 'lucide-react';
-import { useGoogleAgenda } from './google-agenda.js';
-import type { AgendaItem, SalesAgendaData } from '../../lib/sales-agenda.js';
-import type { ProfileOrg } from '../../lib/profile-records.js';
-import type { SalesOpportunity } from '../../lib/sales-view.js';
-import { connectionOf } from '../../lib/profile-records.js';
-import type { SalesRecordScope } from './sales-record-scope.js';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { callPluginRpc } from '@zana-ai/zcc-plugin-sdk/app';
+import type { CalendarAgendaSupplement } from '@zana-ai/zcc-ui/calendar-agenda';
+import type { SalesAgendaData } from '../../lib/sales-agenda.js';
+import { connectionOf, type ProfileOrg, type ProfileReply } from '../../lib/profile-records.js';
+import { GoogleCalendarAgenda } from './GoogleCalendarAgenda.js';
 import { useProfileRpc } from './profile-data.js';
+import type { SalesRecordScope } from './sales-record-scope.js';
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
-const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const closeDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const closePreviewLimit = 3;
+
 export function localDay(date: Date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
@@ -33,109 +32,61 @@ export function useToday() {
   return today;
 }
 
-function AgendaRow({ item, org, openDeal }: { item: AgendaItem; org: ProfileOrg; openDeal(id: string): void }) {
-  const close = item.kind === 'close';
-  const content = <>
-    <span className="sf-agenda-time">{close ? <Flag size={14} aria-hidden="true"/> :
-      item.kind === 'all-day' ? 'All day' : clock.format(new Date(item.when))}</span>
-    <span className="sf-agenda-subject"><strong>{item.title}</strong><small>{close ? 'Opportunity close' : 'Salesforce event'}{item.account && ' · ' + item.account}</small></span>
-    {close ? <ChevronRight size={14} aria-hidden="true"/> : <ExternalLink size={13} aria-label="Open in Salesforce"/>}
-  </>;
-  return close ? <button type="button" className="sf-agenda-entry" onClick={() => openDeal(item.id)}>{content}</button> :
-    <a className="sf-agenda-entry" href={org.origin + '/lightning/r/Event/' + item.id + '/view'} target="_blank" rel="noreferrer">{content}</a>;
+type SalesSourceProps = { pluginId: string; scope: SalesRecordScope; refreshedAt?: number };
+
+export function SalesCalendar({ pluginId, org, scope, refreshedAt, compact }: SalesSourceProps & { org?: ProfileOrg; compact?: boolean }) {
+  const orgId = org && connectionOf(org);
+  const origin = org?.origin;
+  const supplement = useMemo<CalendarAgendaSupplement | undefined>(() => {
+    if (!orgId || !origin) return;
+    return {
+      label: 'Salesforce',
+      async readAgenda({ start, end }) {
+        const reply = await callPluginRpc(pluginId, 'sales.agenda', {
+          orgId, scope, firstDay: localDay(new Date(start)), start, end, section: 'events'
+        }) as ProfileReply<SalesAgendaData> | null;
+        if (!reply?.ok || reply.value.events.unavailable) return { state: 'unavailable' };
+        const { items, more } = reply.value.events;
+        return {
+          state: 'connected', more,
+          items: items.map(item => ({
+            id: item.id, title: item.title, until: item.until,
+            when: item.kind === 'all-day' ? new Date(item.when + 'T00:00:00').toISOString() : item.when,
+            allDay: item.kind === 'all-day',
+          })),
+        };
+      },
+      eventHref: event => origin + '/lightning/r/Event/' + encodeURIComponent(event.id) + '/view',
+    };
+  }, [pluginId, orgId, origin, scope, refreshedAt]);
+  return <GoogleCalendarAgenda supplement={supplement} compact={compact} />;
 }
 
-export function SalesAgenda({ pluginId, org, today, scope, opportunities, openDeal }: {
-  pluginId: string; org?: ProfileOrg; today: string; scope: SalesRecordScope; opportunities: readonly SalesOpportunity[]; openDeal(id: string): void;
+export function UpcomingCloses({ pluginId, org, scope, today, refreshedAt, resized = false, openDeal }: SalesSourceProps & {
+  org: ProfileOrg; today: string; resized?: boolean; openDeal(id: string): void;
 }) {
-  const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState('');
-  const days = Array.from({ length: 7 }, (_, i) => offsetDay(today, offset + i));
-  const first = days[0];
-  const { value, busy, error } = useProfileRpc<SalesAgendaData>(pluginId, 'sales.agenda', org ? {
-    orgId: connectionOf(org), scope, firstDay: localDay(first), start: first.getTime(), end: offsetDay(today, offset + 7).getTime(),
-  } : null);
-  const { data: google, refresh, authorize, authorizing, notice } = useGoogleAgenda(first.getTime(), offsetDay(today, offset + 7).getTime());
-  type Row = { item: AgendaItem; google?: boolean };
-  const entries = new Map<string, Row[]>();
-  function add(day: string, row: Row) {
-    const group = entries.get(day);
-    if (group) group.push(row); else entries.set(day, [row]);
-  }
-  for (const item of [...(value?.events.items ?? []), ...(value?.closes.items ?? [])]) {
-    add(item.kind === 'event' ? localDay(new Date(item.when)) : item.when, { item });
-  }
-  if (google.state === 'connected') {
-    for (const event of google.items) {
-      const item: AgendaItem = { ...event, kind: event.allDay ? 'all-day' : 'event', account: '' };
-      const startDay = event.allDay ? event.when : localDay(new Date(event.when));
-      for (const day of days) {
-        const key = localDay(day);
-        const continues = event.until && (event.allDay ? event.until > key : Date.parse(event.until) > day.getTime());
-        if (key === startDay || (key > startDay && continues)) add(key, { item, google: true });
-      }
-    }
-  }
-  for (const group of entries.values()) group.sort((a, b) => {
-    const time = (row: Row) => row.item.kind === 'event' ? Date.parse(row.item.when) : row.item.kind === 'close' ? Infinity : -Infinity;
-    return time(a) - time(b) || a.item.title.localeCompare(b.item.title);
-  });
-  const setup = '/settings/plugins/zana-google-connector?area=plugin';
-  const connect = google.state === 'missing'
-    ? <a className="sf-sales-link" href="/extensions/plugins">Find Zana Google Connector in Plugins</a>
-    : <button type="button" className="sf-sales-link" disabled={authorizing} onClick={() => void authorize()}>
-        <b className="sf-google-calendar-icon" aria-hidden="true">31</b> {google.state === 'expired' ? 'Reconnect Google Calendar' : 'Authorize Google Calendar'}
-      </button>;
-  const needsSetup = ['missing', 'expired', 'disconnected'].includes(google.state);
-  const shown = days.filter(day => (!selected || localDay(day) === selected) && entries.has(localDay(day)));
-  const afterWeek = localDay(offsetDay(today, offset + 7));
-  const nextClose = opportunities.find(deal => deal.closeDate >= afterWeek);
-  function jumpToClose(day: string) {
-    // Date-only values are UTC here so weeks always contain seven civil days.
-    const distance = (Date.parse(day) - Date.parse(today)) / 86_400_000;
-    changeWeek(Math.floor(distance / 7) * 7);
-  }
-  function changeWeek(next: number) { setOffset(next); setSelected(''); }
-  return <section className="sf-sales-card sf-agenda" aria-label="Sales agenda">
-    <header className="sf-cockpit-head"><div><h2>Sales agenda</h2><p>{shortDate.formatRange(first, days[6])}</p></div>
-      <div className="sf-agenda-nav">
-        <button type="button" aria-label="Previous seven days" onClick={() => changeWeek(offset - 7)}><ChevronLeft size={16}/></button>
-        <button type="button" onClick={() => changeWeek(0)}>Today</button>
-        <button type="button" aria-label="Next seven days" onClick={() => changeWeek(offset + 7)}><ChevronRight size={16}/></button>
-      </div></header>
-    <div className="sf-agenda-days" role="group" aria-label="Filter agenda by day">{days.map(day => {
-      const key = localDay(day);
-      const count = entries.get(key)?.length ?? 0;
-      return <button type="button" key={key} aria-current={key === today ? 'date' : undefined} aria-pressed={selected === key}
-        aria-label={longDate.format(day) + ((value || google.state === 'connected') ? ' · ' + count + (count === 1 ? ' item' : ' items') : '')}
-        onClick={() => setSelected(selected === key ? '' : key)}>
-        <span>{weekday.format(day)}</span><strong>{day.getDate()}</strong><i data-populated={count > 0}/>
-      </button>;
-    })}</div>
-    {selected && <button className="sf-sales-link sf-agenda-reset" type="button" onClick={() => setSelected('')}>Show full week</button>}
-    {busy && <p className="sf-sales-empty" role="status">Loading agenda…</p>}
-    {error && <p className="sf-sales-error" role="alert">{error}</p>}
-    {google.state === 'unavailable' && <p className="sf-sales-empty" role="status">Google Calendar could not load. <button type="button" className="sf-sales-link" onClick={refresh}>Retry</button> · <a className="sf-sales-link" href={setup}>Check connection</a></p>}
-    {notice && google.state !== 'connected' && <p className="sf-sales-empty" role="status">{notice}</p>}
-    {google.state === 'loading' && <p className="sf-sales-empty" role="status">Checking Google Calendar…</p>}
-    {needsSetup && (shown.length > 0 || !value || value.events.unavailable || value.closes.unavailable) && <div className="sf-agenda-reset">{connect}</div>}
-    <>
-      {value?.events.unavailable && <p className="sf-sales-empty" role="status">Salesforce events are unavailable for this connection.</p>}
-      {value?.closes.unavailable && <p className="sf-sales-empty" role="status">Opportunity close dates are unavailable for this connection.</p>}
-      {shown.map(day => <div className="sf-agenda-group" key={localDay(day)}>
-        <h3>{localDay(day) === today ? 'Today' : weekday.format(day)} <span>{shortDate.format(day)}</span></h3>
-        {entries.get(localDay(day))!.map(({item, google: fromGoogle}) => fromGoogle
-          ? <div className="sf-agenda-entry" key={'google:' + item.id}><span className="sf-agenda-time">{item.kind === 'all-day' ? 'All day' : localDay(new Date(item.when)) !== localDay(day) ? 'Continues' : clock.format(new Date(item.when))}</span><span className="sf-agenda-subject"><strong>{item.title}</strong><small>Google Calendar</small></span></div>
-          : org && <AgendaRow key={item.id} item={item} org={org} openDeal={openDeal}/>)}
-      </div>)}
-      {(!org || value) && !shown.length && !value?.events.unavailable && !value?.closes.unavailable && (org || google.state === 'connected') && <div className="sf-agenda-empty">
-        <CalendarDays size={23} aria-hidden="true"/><strong>{google.state === 'connected' && !google.more && !value?.events.more && !value?.closes.more ? (selected ? 'Nothing scheduled for this day' : 'Nothing scheduled for these seven days') : google.state === 'connected' ? 'No items shown for this period' : 'No Salesforce items in this period'}</strong>
-        {needsSetup && connect}
-        {!selected && nextClose && <button type="button" className="sf-sales-link" onClick={() => jumpToClose(nextClose.closeDate)}>
-          Next opportunity close · {shortDate.format(offsetDay(nextClose.closeDate, 0))}<ChevronRight size={13} aria-hidden="true"/>
-        </button>}</div>}
-      {google.state === 'connected' && google.more && <p className="sf-sales-count">More meetings are available in Google Calendar.</p>}
-      {(value?.events.more || value?.closes.more) && <p className="sf-sales-count">Showing up to 100 events and 100 opportunity closes for these seven days.</p>}
-    </>
+  const [expanded, setExpanded] = useState(false);
+  const { value, busy, error } = useProfileRpc<SalesAgendaData>(pluginId, 'sales.agenda', {
+    orgId: connectionOf(org), scope, firstDay: today, start: offsetDay(today, 0).getTime(),
+    end: offsetDay(today, 7).getTime(), section: 'closes',
+  }, refreshedAt);
+  const data = value?.closes;
+  const items = data?.items ?? [];
+  const remaining = items.length - closePreviewLimit;
+  const shown = expanded || resized ? items : items.slice(0, closePreviewLimit);
+  return <section className="sf-sales-card sf-sales-closes" aria-label="Upcoming closes">
+    <header className="sf-cockpit-head"><h2>Upcoming closes</h2><p>Next 7 days</p></header>
+    {busy && <p className="sf-sales-empty" role="status">Loading opportunity close dates…</p>}
+    {(error || data?.unavailable) && <p className="sf-sales-empty" role="status">Opportunity close dates are unavailable.</p>}
+    {data && !data.unavailable && !items.length && <p className="sf-sales-empty">No open opportunities close in the next 7 days.</p>}
+    <div className="sf-sales-cockpit-rows">{shown.map(item => <button type="button" className="sf-sales-row sf-sales-close-row" key={item.id}
+      onClick={() => openDeal(item.id)}>
+      <time dateTime={item.when}>{closeDate.format(new Date(item.when))}</time>
+      <span><b>{item.title}</b>{item.account && <small>{item.account}</small>}</span>
+      <ChevronRight size={14} aria-hidden="true" />
+    </button>)}</div>
+    {!resized && remaining > 0 && <div className="sf-sales-cockpit-more"><button className="sf-sales-link" type="button" aria-expanded={expanded}
+      onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer' : 'Show ' + remaining + ' more'}</button></div>}
+    {data?.more && <p className="sf-sales-count">Showing up to 100 opportunity close dates.</p>}
   </section>;
 }
