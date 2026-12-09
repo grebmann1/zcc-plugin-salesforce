@@ -319,13 +319,13 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
     return { x: matrix.e, y: matrix.f, width: parseFloat(card.style.width), height: parseFloat(card.style.height) };
   });
   await expect(calendar.getByRole('button', { name: /Renewal call · Salesforce/ })).toBeVisible();
-  await expect(cockpit).toHaveCSS('background-image', /radial-gradient/);
+  await expect(cockpit).toHaveCSS('background-image', 'none');
   await expect(canvas).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(canvas).toHaveCSS('border-top-width', '0px');
   expect(await cockpit.boundingBox()).toEqual(await today.boundingBox());
   await expect(canvas.getByRole('button', { name: 'Move Upcoming closes' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit layout' })).toHaveCount(0);
-  const fit = page.getByRole('button', { name: 'Fit all cards' });
+  const fit = page.getByRole('button', { name: 'Fit visible cards' });
   const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
   await controls.click();
   const select = page.getByRole('button', { name: 'Select tool' });
@@ -358,6 +358,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   const originalOpportunities = await geometry(opportunities);
   const corner = opportunities.getByRole('button', { name: 'Resize from left Opportunities', exact: true });
   await hand.click();
+  await expect(cockpit).toHaveCSS('background-image', /radial-gradient/);
   await expect(move).toHaveCSS('opacity', '0');
   await opportunities.getByRole('heading', { name: 'Opportunities' }).hover();
   await expect(corner).toHaveCSS('opacity', '0');
