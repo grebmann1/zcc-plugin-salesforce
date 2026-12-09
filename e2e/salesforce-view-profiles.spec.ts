@@ -22,9 +22,7 @@ const longDeals = [
 
 function seedCalendar(home: string) {
   const rootDir = join(home, 'calendar-fixture');
-  const store = join(home, '.zcc', 'plugins');
   mkdirSync(rootDir, { recursive: true });
-  mkdirSync(store, { recursive: true });
   writeFileSync(join(rootDir, 'package.json'), JSON.stringify({
     name: 'zcc-plugin-' + calendarId, version: '1.0.0', type: 'module',
     engines: { zcc: '>=1.0.0', zccPluginSdk: '>=0.1.0' },
@@ -41,13 +39,7 @@ function seedCalendar(home: string) {
       });
     }
   `);
-  writeFileSync(join(store, 'installed.json'), JSON.stringify({ version: 1, plugins: [{
-    id: calendarId, version: '1.0.0', name: calendarId, description: 'Calendar fixture', icon: 'CalendarDays',
-    enabled: true, status: 'running', statusDetail: null,
-    provenance: 'direct', sourceKind: 'path', source: 'path:' + rootDir, rootDir, serverEntry: './server.mjs', appEntry: null,
-    npmResolvedVersion: null, npmIntegrity: null, gitResolvedCommit: null, catalogMarketplace: null, catalogEntryId: null,
-    installedAt: Date.now(), updatedAt: Date.now()
-  }] }));
+
 }
 
 const test = base.extend<{ extraOpportunityCount: number }>({
@@ -126,7 +118,7 @@ const viewConfig = {
     },
   }),
 };
-test.use({ e2e: true, initialConfig: viewConfig });
+test.use({ e2e: true, initialConfig: viewConfig, isolateBundledCatalog: true });
 
 test.describe('Pipeline scrolling', () => {
   test.use({
