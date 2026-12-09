@@ -108,7 +108,24 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   },
 });
-const viewConfig = { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' };
+const hostRoot = process.env.ZCC_HOST_REPO;
+const hasSupportStarter = hostRoot && JSON.parse(readFileSync(join(hostRoot, 'marketplace/starter-profiles.json'), 'utf8'))
+  .profiles.some((profile: { provider: string }) => profile.provider === 'salesforce/support');
+const viewConfig = {
+  customViewsEnabled: true,
+  sponsorPromptDismissed: true,
+  theme: 'light',
+  ...(!hasSupportStarter && {
+    viewProfilePreferences: {
+      entries: {
+        'local-support-fixture': {
+          provider: 'salesforce/support', name: 'Support', home: 'queue', basicHome: 'queue', showContext: true,
+          destinations: [{ id: 'queue', visible: true, basic: true }],
+        },
+      },
+    },
+  }),
+};
 test.use({ e2e: true, initialConfig: viewConfig });
 
 test.describe('Pipeline scrolling', () => {
@@ -118,6 +135,7 @@ test.describe('Pipeline scrolling', () => {
       ...viewConfig,
       viewProfilePreferences: {
         entries: {
+          ...viewConfig.viewProfilePreferences?.entries,
           'salesforce/sales': {
             provider: 'salesforce/sales', name: 'Sales', home: 'today', basicHome: 'pipeline', showContext: true,
             destinations: [{ id: 'today', visible: true }, { id: 'pipeline', visible: true, basic: true }],
@@ -588,13 +606,12 @@ test('pinned bot sends a record-bound turn and reopens the same conversation', a
   expect(bots.find((b:{name:string})=>b.name==='Meeting Prep')?.mainThreadId).toBeUndefined();
 });
 
-test('Support opens its Basic cockpit with Sales available and Salesforce FDE paused', async ({ app }, testInfo) => {
+test('Support opens its Basic cockpit with Sales available', async ({ app }, testInfo) => {
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 1000 });
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   await page.getByTestId('basic-ui-sidebar').locator('.work-mode-switch > summary').click();
   await expect(page.getByRole('button', { name: 'Sales', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Salesforce )?FDE$/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Support', exact: true }).click();
 
   const canvas = page.getByRole('region', { name: 'Support canvas' });

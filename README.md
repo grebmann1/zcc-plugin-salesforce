@@ -19,6 +19,10 @@ In **Customize view → Basic**, choose which Salesforce pages appear under **Vi
 
 On Sales’s **Today** and Support’s **My queue**, the dotted grid fills the cockpit, including behind the canvas controls. Switch to **Hand**, then hover over a card to reveal its move grip. Hover near the center of a top or bottom edge to reveal its height grip, or drag a bottom corner to resize in both directions. Cards can overlap. Click a grip or press Enter on a focused grip to open move, size, and layer controls. Click and scroll inside cards in either mode. Hold **Cmd** on macOS or **Ctrl** while dragging to pan the canvas. **Fit** brings all cards into view, aligns them with the top-left of the canvas, and holds the canvas in place when you scroll. Drag the canvas or change the zoom to leave Fit. **Undo** reverses layout edits and **Reset layout** restores the defaults. Each View remembers its canvas on this device, with a separate arrangement for narrow windows. The agenda uses a meeting list in a narrow or short card. Click a meeting to see its details and any available join or source links.
 
+Use **Find account or opportunity** in the Sales sidebar to search by any part of a record name. Long names wrap so you can distinguish records that start with the same words.
+
+In **Pipeline**, scroll the opportunity rows while the title, filters, result count, and column headings stay in view. With the table area focused, use the arrow keys or Page Up and Page Down to scroll.
+
 **Customize view** lets you choose the connected org, home page, sidebar destinations, and record context. Use **Duplicate view** to keep two Sales views, for example one for account work and one that opens directly on the pipeline. Each copy can use its own org. Browsing records uses bounded reads against that connection.
 
 Use **Copy layout from** to start with another View’s home, sidebar, and pinned bots. Save the draft to apply it to your View. **Machines and Projects** controls the visibility and order of the project tree.
