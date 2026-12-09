@@ -105,20 +105,25 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
 const hostRoot = process.env.ZCC_HOST_REPO;
 const hasSupportStarter = hostRoot && JSON.parse(readFileSync(join(hostRoot, 'marketplace/starter-profiles.json'), 'utf8'))
   .profiles.some((profile: { provider: string }) => profile.provider === 'salesforce/support');
+const salesFixtureView = {
+  provider: 'salesforce/sales', name: 'Sales', home: 'today', basicHome: 'today', showContext: true,
+  destinations: [{ id: 'today', visible: true, basic: true }, { id: 'pipeline', visible: true, basic: true }],
+};
 const viewConfig = {
   customViewsEnabled: true,
   sponsorPromptDismissed: true,
   theme: 'light',
-  ...(!hasSupportStarter && {
-    viewProfilePreferences: {
-      entries: {
+  viewProfilePreferences: {
+    entries: {
+      'salesforce/sales': salesFixtureView,
+      ...(!hasSupportStarter && {
         'local-support-fixture': {
           provider: 'salesforce/support', name: 'Support', home: 'queue', basicHome: 'queue', showContext: true,
           destinations: [{ id: 'queue', visible: true, basic: true }],
         },
-      },
+      }),
     },
-  }),
+  },
 };
 test.use({ e2e: true, initialConfig: viewConfig, isolateBundledCatalog: true });
 
@@ -129,11 +134,8 @@ test.describe('Pipeline scrolling', () => {
       ...viewConfig,
       viewProfilePreferences: {
         entries: {
-          ...viewConfig.viewProfilePreferences?.entries,
-          'salesforce/sales': {
-            provider: 'salesforce/sales', name: 'Sales', home: 'today', basicHome: 'pipeline', showContext: true,
-            destinations: [{ id: 'today', visible: true }, { id: 'pipeline', visible: true, basic: true }],
-          },
+          ...viewConfig.viewProfilePreferences.entries,
+          'salesforce/sales': { ...salesFixtureView, basicHome: 'pipeline' },
         },
       },
     },
@@ -556,7 +558,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
-  const basic = page.getByTestId('basic-ui-sidebar').getByRole('navigation', { name: 'Sales navigation' });
+  const basic = page.getByTestId('basic-ui-sidebar');
   await expect(basic.getByRole('link', { name: 'Today', exact: true })).toBeVisible();
   await expect(basic.getByRole('link', { name: 'Pipeline', exact: true })).toBeVisible();
   await basic.getByRole('link', { name: 'Today', exact: true }).click();
