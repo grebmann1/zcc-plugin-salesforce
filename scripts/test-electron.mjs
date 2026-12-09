@@ -23,9 +23,10 @@ export { expect, launchApp };
 export const test = base.extend({ app: async ({ app, home, launchEnv }, use) => {
   const custom = launchEnv.ZCC_BUNDLED_PLUGINS_DIR && join(launchEnv.ZCC_BUNDLED_PLUGINS_DIR, 'salesforce');
   const source = custom && existsSync(custom) ? custom : ${JSON.stringify(join(root, 'dist/plugin'))};
-  await prepareReleaseFixture(home, source);
-  const result = await exec(process.execPath, [${JSON.stringify(join(host, 'packages/cli/dist/bin/zcc'))}, 'plugin', 'install', 'git:https://github.com/grebmann1/zcc-plugin-salesforce.git@runtime'], {
-    cwd: source, timeout: 150000, maxBuffer: 2 * 1024 * 1024,
+  const folder = await prepareReleaseFixture(home, source);
+  await app.window.evaluate(() => window.cc.config.set({ pluginFolderInstallEnabled: true }));
+  const result = await exec(process.execPath, [${JSON.stringify(join(host, 'packages/cli/dist/bin/zcc'))}, 'plugin', 'install', '.'], {
+    cwd: folder, timeout: 150000, maxBuffer: 2 * 1024 * 1024,
     env: { ...process.env, HOME: home, ZCC_DATA_DIR: join(home, '.zcc'), ZCC_SERVER_URL: new URL(app.window.url()).origin,
       ZCC_SESSION_ID: undefined, ZCC_SESSION_TOKEN: undefined, ZCC_SKIP_PLUGIN_NPM: '1', npm_config_registry: 'https://registry.npmjs.org/' }
   });

@@ -64,10 +64,37 @@ console.log(JSON.stringify({status:0,result,padding:'p'.repeat(16_384)}));
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   },
 });
-test.use({ e2e: true, initialConfig: { customViewsEnabled: true, sponsorPromptDismissed: true, theme: 'light' } });
+const viewConfig = {
+  customViewsEnabled: true,
+  sponsorPromptDismissed: true,
+  theme: 'light',
+  viewProfilePreferences: {
+    entries: {
+      'local-support-fixture': {
+        provider: 'salesforce/support', name: 'Support', home: 'queue', showContext: true,
+        destinations: [{ id: 'queue', visible: true }],
+      },
+    },
+  },
+};
+test.use({ e2e: true, initialConfig: viewConfig });
 
 test.describe('Pipeline scrolling', () => {
-  test.use({ extraOpportunityCount: 50 });
+  test.use({
+    extraOpportunityCount: 50,
+    initialConfig: {
+      ...viewConfig,
+      viewProfilePreferences: {
+        entries: {
+          ...viewConfig.viewProfilePreferences.entries,
+          'salesforce/sales': {
+            provider: 'salesforce/sales', name: 'Sales', home: 'today', basicHome: 'pipeline', showContext: true,
+            destinations: [{ id: 'today', visible: true }, { id: 'pipeline', visible: true, basic: true }],
+          },
+        },
+      },
+    },
+  });
 
   for (const mode of ['Advanced', 'Basic'] as const) {
     test(`keeps controls and column headings visible in ${mode}`, async ({ app }) => {
@@ -326,7 +353,7 @@ test('a personal FDE view composes the Sales layout with project tools and keeps
     await menu.click();
     await page.getByRole('button', { name: action, exact: true }).click();
   }
-  await choose('Salesforce FDE');
+  await choose('FDE');
   await choose('Duplicate view');
   const draft = page.getByRole('dialog', { name: 'Duplicate view' });
   await draft.getByLabel('Name', { exact: true }).fill('Customer engineering');
