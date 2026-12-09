@@ -326,6 +326,8 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   await expect(canvas.getByRole('button', { name: 'Move Upcoming closes' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit layout' })).toHaveCount(0);
   const fit = page.getByRole('button', { name: 'Fit all cards' });
+  const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
+  await controls.click();
   const select = page.getByRole('button', { name: 'Select tool' });
   const hand = page.getByRole('button', { name: 'Hand tool' });
   await expect(select).toHaveAttribute('aria-pressed', 'true');
@@ -448,6 +450,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   await page.mouse.wheel(0, 250);
   await expect(plane).toHaveAttribute('style', fitted!);
   await page.reload();
+  await controls.click();
   await expect(fit).toHaveAttribute('aria-pressed', 'true');
   await expect(select).toHaveAttribute('aria-pressed', 'true');
   await expect(resize).toHaveCount(0);
@@ -621,6 +624,8 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
   const resize = canvas.getByRole('button', { name: 'Resize from bottom Agenda', exact: true });
   await expect(resize).toHaveCount(0);
+  const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
+  await controls.click();
   await page.getByRole('button', { name: 'Hand tool' }).click();
   await resize.click();
   const arrange = page.getByRole('dialog', { name: 'Arrange Agenda' });
@@ -629,6 +634,7 @@ test('Support opens its Basic cockpit with Sales available', async ({ app }, tes
   await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
   await page.reload();
   await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
+  await controls.click();
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('support.png') });
