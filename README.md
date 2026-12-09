@@ -13,6 +13,10 @@ Enable **Custom views** in **Settings → Experimental**. Open the **View** swit
 
 In **Customize view → Available in Basic**, choose which Salesforce pages appear under **View shortcuts**. The starter shortcuts are Today for Sales, My queue for Support, and Project home for Salesforce FDE.
 
+Use **Find account or opportunity** in the Sales sidebar to search by any part of a record name. Long names wrap so you can distinguish records that start with the same words.
+
+In **Pipeline**, scroll the opportunity rows while the title, filters, result count, and column headings stay in view. With the table area focused, use the arrow keys or Page Up and Page Down to scroll.
+
 **Customize view** lets you choose the connected org, home page, sidebar destinations, and record context. Use **Duplicate view** to keep two Sales views, for example one for account work and one that opens directly on the pipeline. Each copy can use its own org. Browsing records uses bounded reads against that connection.
 
 Select **Salesforce FDE** in the same switcher for forward deployed engineering. Choose a project on **Project home** to see its target org, then open **Agentforce Studio**, **Data**, **Apex & logs**, or **Deployments** from the sidebar. Each copy of the FDE view remembers its selected project and uses that project's target org. In **Customize view**, you can ask AI to make Agentforce Studio your home page or move Deployments higher in the sidebar. To combine FDE and sales work, open **Customize view** and add **Pipeline** or **Accounts and opportunities**. **Copy layout from** starts the editor with another view’s home, sidebar and pinned bots. Save the draft to apply it to this view.
