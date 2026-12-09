@@ -14,6 +14,7 @@ try {
 import { test as base, expect, launchApp } from ${JSON.stringify(join(host, 'e2e/fixtures/app.js'))};
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { join } from 'node:path';
 const exec = promisify(execFile);
 export { expect, launchApp };
 export const test = base.extend({ app: async ({ app, home }, use) => {
