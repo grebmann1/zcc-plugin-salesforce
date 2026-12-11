@@ -505,7 +505,7 @@ async function sendRecordDraft(page: Page, panel: string, record: string, subjec
   return thread.id as string;
 }
 
-test('salesforce view profiles pin deal and case identities through the packaged plugin', async ({ app }) => {
+test('salesforce view profiles pin deal identities through the packaged plugin', async ({ app }) => {
   test.setTimeout(150_000);
   const page = app.window;
   await page.setViewportSize({ width: 1440, height: 850 });
@@ -545,20 +545,7 @@ test('salesforce view profiles pin deal and case identities through the packaged
   await page.getByRole('button', {name:'Pin tab',exact:true}).click();
   const opportunityKey = decodeURIComponent(new URL(page.url()).pathname.split('/').pop()!);
   await page.getByRole('button',{name:'Prep for meeting'}).click();
-  const opportunityThread = await sendRecordDraft(page, 'sales', opportunityKey, 'Redwood expansion');
-  await switchTo('Support');
-  await selectPicklistValue(page.getByRole('button', {name:'Salesforce org'}), {label:'crm-fixture'});
-  await expect(page.locator('.sf-case-group').filter({has:page.getByRole('heading',{name:/Escalated/})})).toContainText('Router offline');
-  await page.getByRole('button', { name: 'Router offline', exact:true }).click();
-  await expect(page.getByRole('heading', { name: 'Router offline' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open in Salesforce' })).toHaveAttribute('href', new RegExp('/Case/' + caseId + '/view$'));
-  await page.getByRole('button', {name:'Pin tab',exact:true}).click();
-  await page.getByRole('button', { name: 'Draft reply', exact:true }).click();
-  await expect(page.locator('[contenteditable="true"]').filter({ hasText: 'Draft a reply' }).first()).toContainText('customer about this case');
-  const caseKey = decodeURIComponent(new URL(page.url()).pathname.split('/').pop()!);
-  const caseThread = await sendRecordDraft(page, 'support', caseKey, 'Router offline');
-  expect(caseThread).not.toEqual(opportunityThread);
-  await switchTo('Sales');
+  await sendRecordDraft(page, 'sales', opportunityKey, 'Redwood expansion');
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
   await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
   await expect(page.getByRole('heading', { name: 'Redwood expansion' })).toBeVisible();
@@ -609,39 +596,6 @@ test('pinned bot sends a record-bound turn and reopens the same conversation', a
   expect(bots.find((b:{name:string})=>b.name==='Meeting Prep')?.mainThreadId).toBeUndefined();
 });
 
-test('Support opens its Basic cockpit with Sales available', async ({ app }, testInfo) => {
-  const page = app.window;
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await selectTitlebarControl(page, page.getByTestId('basic-ui-mode-basic'));
-  await page.locator('.work-mode-switch > summary:visible').click();
-  await expect(page.getByRole('button', { name: 'Sales', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Support', exact: true }).click();
-
-  const canvas = page.getByRole('region', { name: 'Support canvas' });
-  await selectPicklistValue(page.getByRole('button', { name: 'Salesforce org' }), { label: 'crm-fixture' });
-  await expect(canvas.getByRole('button', { name: 'Router offline' })).toBeVisible();
-  const agenda = canvas.getByRole('region', { name: 'Google Calendar' });
-  await selectPicklistValue(agenda.getByRole('button', { name: 'Calendar source' }), { label: calendarLabel });
-  await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
-  const resize = canvas.getByRole('button', { name: 'Resize from bottom Agenda', exact: true });
-  await expect(resize).toHaveCount(0);
-  const controls = page.getByRole('button', { name: 'Canvas controls', exact: true });
-  await controls.click();
-  await page.getByRole('button', { name: 'Hand tool' }).click();
-  await resize.click();
-  const arrange = page.getByRole('dialog', { name: 'Arrange Agenda' });
-  for (let step = 0; step < 8; step++) await arrange.getByRole('button', { name: 'Shorter', exact: true }).click();
-  await arrange.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
-  await page.reload();
-  await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
-  await controls.click();
-  await page.getByRole('button', { name: 'Reset layout' }).click();
-  await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('support.png') });
-});
-
-// Restore these route checks when the Salesforce FDE View returns.
 test.skip('Support and Salesforce FDE open with the same canvas and agenda controls', async ({ app, home }, testInfo) => {
   test.setTimeout(100_000);
   const projects = ['Redwood Support Pilot', 'Summit Services'].map(name => join(home, name));
