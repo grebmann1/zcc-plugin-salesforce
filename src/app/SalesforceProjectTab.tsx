@@ -1,3 +1,4 @@
+import { FdeProjectHome } from './FdeProjectHome.js';
 import { useSalesforceControl } from './useSalesforceControl.js';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Settings2, Plus, CloudDownload, ChevronDown } from 'lucide-react';
@@ -81,6 +82,7 @@ export function SalesforceProjectTab(props: {
   view?: WorkbenchView;
   onViewChange?(view: WorkbenchView): void;
   detached?: DetachedStudioHost;
+  fdeHome?: { layoutKey: string; projectName: string; projectPicker?: ReactNode };
 }) {
   useContextChangeRelay();
   const panelId = useId();
@@ -100,6 +102,9 @@ export function SalesforceProjectTab(props: {
   const fit = (stored: WorkbenchView): WorkbenchView => views.some(([id]) => id === stored) ? stored : views[0][0];
   const [viewState, setViewState] = useState<WorkbenchView>(() => readProjectView(props.projectId, studio));
   const view = fit(props.view ?? viewState);
+  const fdeHome = view === 'overview' ? props.fdeHome : undefined;
+  const projectSetup = useRef<HTMLDialogElement>(null);
+  const projectSetupTitle = useId();
   const [navigationTarget, setNavigationTarget] = useState<HTMLDivElement | null>(null);
   // Keep visited Studio sessions mounted while using the general tools. Runs, drafts and iframe survive.
   const [agentforceProject, setAgentforceProject] = useState<string | null>(() => view === 'agentforce' ? props.projectId : null);
@@ -125,6 +130,10 @@ export function SalesforceProjectTab(props: {
     if (!studio) rememberProjectView(props.projectId, next, studio);
   }, [props.projectId, props.onViewChange, studio]);
   const [orgsOpen, setOrgsOpen] = useState(false);
+  useEffect(() => {
+    const dialog = projectSetup.current;
+    if (fdeHome && orgsOpen && dialog && !dialog.open) dialog.showModal();
+  }, [fdeHome, orgsOpen]);
   const [syncOpen, setSyncOpen] = useState(false);
   const [loginRequest, setLoginRequest] = useState(0);
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
@@ -283,9 +292,130 @@ export function SalesforceProjectTab(props: {
       <Plus size={15} aria-hidden="true" /><span className="sf-org-action-label">Connect org</span>
     </button>
   </>;
+  const overviewReady = (!status.busy || Boolean(status.data)) && !status.error;
+  const overviewSummary = status.busy && !status.data ? (
+    <LoadingState hint="Preparing your project tools." />
+  ) : status.error ? null : (
+    <>
+      <h2>
+        {readiness.kind === 'selected'
+          ? "Ready for your next change."
+          : "Start building locally."}
+      </h2>
+      <p className="sf-muted">
+        Your org, source, and development tools in one project.
+      </p>
+      <div className="sf-summary">
+        <CircleCheck />
+        <div className="sf-grow">
+          <strong>Local authoring ready</strong>
+          <div className="sf-muted sf-small">
+            {status.data?.dxProject
+              ? "Salesforce DX detected"
+              : "Agentforce drafts stay in this project"}
+            {alias && <> · {alias} · {status.data?.targetSource === "project" ? "Project target" : "Default target"}</>}
+          </div>
+        </div>
+        {org && <OrgBadge org={org} />}
+        <button
+          className="sf-btn"
+          type="button"
+          disabled={checking}
+          onClick={() => void check()}
+        >
+          {checking ? "Checking…" : "Check project"}
+        </button>
+        <div className="sf-summary-actions">
+          <button className="sf-btn" type="button" disabled={!alias} title={alias ? `Fetch the latest metadata from ${alias}` : "Choose an org to fetch from"} onClick={() => setSyncOpen(true)}>
+            <CloudDownload aria-hidden="true" />Fetch latest
+          </button>
+          <span className="sf-grow" />
+          <button className="sf-btn quiet" type="button" onClick={connectOrg}>
+            <Plus aria-hidden="true" />Connect org
+          </button>
+          <button className="sf-btn quiet" type="button" aria-expanded={orgsOpen} onClick={() => setOrgsOpen(value => !value)}>
+            <Settings2 aria-hidden="true" />{orgsOpen ? "Hide orgs" : "Manage orgs"}
+          </button>
+        </div>
+      </div>
+      {orgsOpen && orgList}
+      {doctor && (
+        <div className="sf-notice" role="status">
+          {doctor.cliOk
+            ? "Salesforce CLI available"
+            : doctor.cliError || "Salesforce CLI unavailable"}{" "}
+          ·{" "}
+          {doctor.org
+            ? `${doctor.org.alias} connected`
+            : "No active org connection"}{" "}
+          · {doctor.agentBundleCount} Agentforce bundles
+        </div>
+      )}
+      {readiness.kind !== 'selected' && connectionGuidance}
+    </>
+  );
+  const overviewTools = (
+    <div className="sf-tasks">
+      {(
+        [
+          [
+            "data",
+            "Explore data",
+            "Objects, fields, SOQL, and records",
+            Database,
+          ],
+          [
+            "apex",
+            "Test and investigate",
+            "Apex tests, debug logs, and LWC",
+            FlaskConical,
+          ],
+          [
+            "deployments",
+            "Review a deployment",
+            "Selected metadata and operation history",
+            Package,
+          ],
+          [
+            "agentforce",
+            "Build an agent",
+            "Create and edit local Agentforce drafts",
+            Bot,
+          ],
+        ] as const
+      ).map(([id, title, description, Icon]) => (
+        <button
+          className="sf-task"
+          type="button"
+          key={id}
+          onClick={() => (id === "agentforce" && detached ? detached.focusWindow() : setView(id))}
+        >
+          <Icon />
+          <span>
+            {title}
+            <small>{description}</small>
+          </span>
+          <ArrowUpRight />
+        </button>
+      ))}
+    </div>
+  );
+  const toolbarOrgPicker = (
+    <OrgPicker
+      pluginId={props.pluginId}
+      projectId={props.projectId}
+      compact
+      appearance="toolbar"
+      key={props.projectId}
+      loginRequest={loginRequest}
+      onSelect={selected}
+      onConnect={connectOrg}
+      onManage={manageOrgs}
+    />
+  );
   const workbench = (
     <>
-      <header className="sf-workbench-toolbar">
+      {!fdeHome && <header className="sf-workbench-toolbar">
         <SalesforceSectionLauncher value={view} actions={orgActions}
           external={studio ? VIEWS.filter(([id]) => id !== STUDIO_ONLY).map(([id]) => id) : []}
           onSelect={next => {
@@ -296,21 +426,18 @@ export function SalesforceProjectTab(props: {
         <div ref={setNavigationTarget} className="sf-workbench-agent-tabs" hidden={view !== 'agentforce'} data-testid="salesforce-navigation-tabs" />
         {view !== 'agentforce' && <span className="sf-workbench-section-detail">{SALESFORCE_SECTIONS.find(section => section.id === view)!.detail}</span>}
         <div className="sf-workbench-org">
-          <OrgPicker
-            pluginId={props.pluginId}
-            projectId={props.projectId}
-            compact
-            appearance="toolbar"
-            key={props.projectId}
-            loginRequest={loginRequest}
-            onSelect={selected}
-            onConnect={connectOrg}
-            onManage={manageOrgs}
-          />
+          {toolbarOrgPicker}
           <div className="sf-workbench-org-actions">{fetchButton}</div>
           {props.headerActions}
         </div>
-      </header>
+      </header>}
+      {fdeHome && <dialog ref={projectSetup} className="sf-fde-dialog" aria-labelledby={projectSetupTitle} onClose={() => setOrgsOpen(false)}>
+        <header><h2 id={projectSetupTitle}>Project setup</h2>
+          <button className="sf-btn quiet" type="button" onClick={() => projectSetup.current?.close()}>Close</button>
+        </header>
+        <div className="sf-workbench-org">{toolbarOrgPicker}</div>
+        <div className="sf-content">{overviewSummary}</div>
+      </dialog>}
       {syncOpen && alias && (
         <OrgSyncDialog
           key={`${props.projectId}:${alias}`}
@@ -335,118 +462,29 @@ export function SalesforceProjectTab(props: {
         className="sf-scroll"
         style={{ display: "flex", flexDirection: "column" }}
       >
-        {view === "overview" && (
+        {view === "overview" && (fdeHome ? (
+          <FdeProjectHome key={props.projectId} {...fdeHome}
+            pluginId={props.pluginId} projectId={props.projectId} orgAlias={alias || undefined}
+            orgType={org?.kind === 'sandbox' ? 'Sandbox' : org?.kind === 'production' ? 'Production' : org?.kind === 'scratch' ? 'Scratch org' : undefined}
+            threadId={context.threadId ?? undefined}
+            onOpenStudio={path => {
+              setView('agentforce');
+              if (path) setAgentFocus({ path, nonce: ++focusSeq.current });
+            }}
+            onOpenDeployments={() => setView('deployments')}
+            onProjectSetup={() => projectSetup.current?.showModal()}
+            onAddToPrompt={investigate} />
+        ) : (
           <div className="sf-scroll sf-content sf-overview">
-            {status.busy && !status.data ? (
-              <LoadingState hint="Preparing your project tools." />
-            ) : status.error ? null : (
-              <>
-                <h2>
-                  {readiness.kind === 'selected'
-                    ? "Ready for your next change."
-                    : "Start building locally."}
-                </h2>
-                <p className="sf-muted">
-                  Your org, source, and development tools in one project.
-                </p>
-                <div className="sf-summary">
-                  <CircleCheck />
-                  <div className="sf-grow">
-                    <strong>Local authoring ready</strong>
-                    <div className="sf-muted sf-small">
-                      {status.data?.dxProject
-                        ? "Salesforce DX detected"
-                        : "Agentforce drafts stay in this project"}
-                      {alias && <> · {alias} · {status.data?.targetSource === "project" ? "Project target" : "Default target"}</>}
-                    </div>
-                  </div>
-                  {org && <OrgBadge org={org} />}
-                  <button
-                    className="sf-btn"
-                    type="button"
-                    disabled={checking}
-                    onClick={() => void check()}
-                  >
-                    {checking ? "Checking…" : "Check project"}
-                  </button>
-                  <div className="sf-summary-actions">
-                    <button className="sf-btn" type="button" disabled={!alias} title={alias ? `Fetch the latest metadata from ${alias}` : "Choose an org to fetch from"} onClick={() => setSyncOpen(true)}>
-                      <CloudDownload aria-hidden="true" />Fetch latest
-                    </button>
-                    <span className="sf-grow" />
-                    <button className="sf-btn quiet" type="button" onClick={connectOrg}>
-                      <Plus aria-hidden="true" />Connect org
-                    </button>
-                    <button className="sf-btn quiet" type="button" aria-expanded={orgsOpen} onClick={() => setOrgsOpen(value => !value)}>
-                      <Settings2 aria-hidden="true" />{orgsOpen ? "Hide orgs" : "Manage orgs"}
-                    </button>
-                  </div>
-                </div>
-                {orgsOpen && orgList}
-                {doctor && (
-                  <div className="sf-notice" role="status">
-                    {doctor.cliOk
-                      ? "Salesforce CLI available"
-                      : doctor.cliError || "Salesforce CLI unavailable"}{" "}
-                    ·{" "}
-                    {doctor.org
-                      ? `${doctor.org.alias} connected`
-                      : "No active org connection"}{" "}
-                    · {doctor.agentBundleCount} Agentforce bundles
-                  </div>
-                )}
-                {readiness.kind !== 'selected' && connectionGuidance}
-                <div className="sf-tasks">
-                  {(
-                    [
-                      [
-                        "data",
-                        "Explore data",
-                        "Objects, fields, SOQL, and records",
-                        Database,
-                      ],
-                      [
-                        "apex",
-                        "Test and investigate",
-                        "Apex tests, debug logs, and LWC",
-                        FlaskConical,
-                      ],
-                      [
-                        "deployments",
-                        "Review a deployment",
-                        "Selected metadata and operation history",
-                        Package,
-                      ],
-                      [
-                        "agentforce",
-                        "Build an agent",
-                        "Create and edit local Agentforce drafts",
-                        Bot,
-                      ],
-                    ] as const
-                  ).map(([id, title, description, Icon]) => (
-                    <button
-                      className="sf-task"
-                      type="button"
-                      key={id}
-                      onClick={() => (id === "agentforce" && detached ? detached.focusWindow() : setView(id))}
-                    >
-                      <Icon />
-                      <span>
-                        {title}
-                        <small>{description}</small>
-                      </span>
-                      <ArrowUpRight />
-                    </button>
-                  ))}
-                </div>
-                <div className="sf-overview-activity">
-                  <OperationsPanel {...scoped} onAddToPrompt={investigate} />
-                </div>
-              </>
-            )}
+            {overviewSummary}
+            {overviewReady && <>
+              {overviewTools}
+              <div className="sf-overview-activity">
+                <OperationsPanel {...scoped} onAddToPrompt={investigate} />
+              </div>
+            </>}
           </div>
-        )}
+        ))}
         {view === "data" && status.busy && !status.data && <LoadingState label="Checking org connections…" />}
         {view !== "overview" && view !== "agentforce" && readiness.kind !== 'selected' && !status.busy && !status.error && connectionGuidance}
         {view === "data" && readiness.kind === 'selected' && (

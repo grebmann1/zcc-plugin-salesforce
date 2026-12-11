@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { openPicklist, selectPicklistOption } from '../test/picklist.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -10,7 +10,7 @@ import { readProjectView } from './project-view.js';
 import { recordRecentAgent } from './recent-agents.js';
 import { useHubStudioProject } from './studio/studio-hub-context.js';
 
-vi.mock('./SalesforceProjectTab.js', () => ({ SalesforceProjectTab: (props: { projectId: string; view: string; onViewChange(view: string): void }) => <div data-testid="workbench" data-project={props.projectId} data-view={props.view}><button onClick={() => props.onViewChange('deployments')}>Switch to Deployments</button><button onClick={() => recordRecentAgent(props.projectId, 'force-app/Support.agent')}>Open agent</button></div> }));
+vi.mock('./SalesforceProjectTab.js', () => ({ SalesforceProjectTab: (props: { projectId: string; view: string; fdeHome?: { projectPicker?: ReactNode }; onViewChange(view: string): void }) => <div data-testid="workbench" data-project={props.projectId} data-view={props.view}>{props.fdeHome?.projectPicker}<button onClick={() => props.onViewChange('deployments')}>Switch to Deployments</button><button onClick={() => recordRecentAgent(props.projectId, 'force-app/Support.agent')}>Open agent</button></div> }));
 
 vi.mock('./OrgPicker.js', () => ({ OrgPicker: () => <div data-testid="org-picker" /> }));
 
