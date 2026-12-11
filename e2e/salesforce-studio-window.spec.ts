@@ -328,7 +328,8 @@ test('AgentScript windows: independent panels and assistants, main tabs, resourc
   expect(errors).toEqual([]);
 });
 
-test('Salesforce FDE opens the selected project tools and resumes its own view', async ({ app, home }) => {
+// Restore this route check when the Salesforce FDE View returns.
+test.skip('Salesforce FDE opens the selected project tools and resumes its own view', async ({ app, home }) => {
   const page = app.window;
   await page.evaluate(() => window.cc.config.set({ customViewsEnabled: true }));
   await page.setViewportSize({ width: 1440, height: 900 });

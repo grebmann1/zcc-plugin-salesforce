@@ -10,6 +10,7 @@ import { parseAgentScriptSource } from '../../lib/agent-script-parse.js';
 import { ACTION_AGENT, ACTION_APEX, ACTION_FLOW_XML, ACTION_FLOW } from '../action-fixtures.js';
 import type { PublicOrgView } from '../../lib/types.js';
 import { PLAYGROUND_BRIDGE_SOURCE } from './playground-bridge.js';
+import { clearReadCache } from './studio/read-cache.js';
 const rpc = vi.fn();
 let realtime = (_payload: unknown) => {};
 const bindRealtime = () => { (globalThis as any).__ZCC_PLUGIN_RUNTIME__ = { useRealtime: (_channel: string, handler: (payload: unknown) => void) => { realtime = handler; } }; };
@@ -17,7 +18,7 @@ const actions = parseAgentScriptSource(ACTION_AGENT, 'agentforce').actions;
 const org = { alias: 'dev', orgId: '1', username: 'u' } as PublicOrgView;
 const props = { pluginId: 'salesforce', projectId: 'p', org, action: actions[0], onReveal: vi.fn(), onOpenTarget: vi.fn() };
 const ok = (data: Record<string, unknown> = {}) => ({ ok: true, data: { origin: 'project', target: actions[0].target, status: 'ready', label: 'classes/OrderLookup.cls', language: 'apex', content: ACTION_APEX, ...data } });
-beforeEach(() => { bindRealtime(); rpc.mockReset().mockResolvedValue(ok()); props.onReveal.mockClear(); props.onOpenTarget.mockClear(); (globalThis as Record<string, unknown>).__ZCC_PLUGIN_HOST__ = { callRpc: rpc }; });
+beforeEach(() => { clearReadCache(); bindRealtime(); rpc.mockReset().mockResolvedValue(ok()); props.onReveal.mockClear(); props.onOpenTarget.mockClear(); (globalThis as Record<string, unknown>).__ZCC_PLUGIN_HOST__ = { callRpc: rpc }; });
 afterEach(() => { cleanup(); delete (globalThis as Record<string, unknown>).__ZCC_PLUGIN_HOST__; delete (globalThis as any).__ZCC_PLUGIN_RUNTIME__; vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('Agent action explorer', () => {
@@ -63,6 +64,87 @@ describe('Agent action explorer', () => {
   });
 });
 describe('action implementation panel', () => {
+  const flowSource = { origin: 'project', target: 'flow://CheckReturn', status: 'ready', label: 'flows/CheckReturn.flow-meta.xml', language: 'xml', content: ACTION_FLOW_XML };
+  const visualization = { fileName: 'CheckReturn.flow-meta.xml', data: { nodes: [], edges: [] } };
+  it('restores a cached Flow immediately on remount and revalidates without rebuilding unchanged source', async () => {
+    rpc.mockResolvedValue({ ok: true, data: { ...flowSource, visualization } });
+    const first = render(<AgentActionPanel {...props} org={null} action={actions[1]} />);
+    await screen.findByTitle('Salesforce Flow visualizer');
+    first.unmount();
+    let resolve!: (value: unknown) => void;
+    rpc.mockReset().mockImplementation(() => new Promise(r => { resolve = r; }));
+    render(<AgentActionPanel {...props} org={null} action={actions[1]} />);
+    const frame = screen.getByTitle('Salesforce Flow visualizer');
+    expect(screen.queryByText('Loading implementation…')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh implementation' }).getAttribute('aria-busy')).toBe('true');
+    await act(async () => resolve({ ok: true, data: flowSource }));
+    expect(screen.getByTitle('Salesforce Flow visualizer')).toBe(frame);
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc.mock.calls[0][2].visualize).toBeUndefined();
+  });
+  it('keeps the canvas during refresh and errors, then rebuilds it only when the source changes', async () => {
+    rpc.mockResolvedValue({ ok: true, data: { ...flowSource, visualization } });
+    render(<AgentActionPanel {...props} org={null} action={actions[1]} />);
+    const frame = await screen.findByTitle('Salesforce Flow visualizer');
+    let resolve!: (value: unknown) => void;
+    rpc.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+    const refresh = screen.getByRole('button', { name: 'Refresh implementation' }) as HTMLButtonElement;
+    fireEvent.click(refresh);
+    expect(refresh.disabled).toBe(true);
+    expect(screen.getByTitle('Salesforce Flow visualizer')).toBe(frame);
+    await act(async () => resolve({ ok: true, data: flowSource }));
+    expect(refresh.disabled).toBe(false);
+    expect(screen.getByTitle('Salesforce Flow visualizer')).toBe(frame);
+    rpc.mockRejectedValueOnce(Error('Offline. Try again.'));
+    fireEvent.click(refresh);
+    await screen.findByRole('alert');
+    expect(screen.getByTitle('Salesforce Flow visualizer')).toBe(frame);
+    const changed = { ...flowSource, content: ACTION_FLOW_XML.replace('Within 30 days', 'Within 60 days') };
+    rpc.mockImplementation(async (_plugin, _method, args) => ({ ok: true, data: { ...changed, ...(args.visualize ? { visualization } : {}) } }));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.getByTitle('Salesforce Flow visualizer')).not.toBe(frame));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(rpc.mock.calls.filter(call => call[2].visualize)).toHaveLength(2);
+  });
+  it('retries a failed Flow visualization on manual refresh', async () => {
+    rpc.mockResolvedValue({ ok: true, data: { ...flowSource, visualizationError: 'Parser temporarily unavailable' } });
+    render(<AgentActionPanel {...props} org={null} action={actions[1]} />);
+    await screen.findByText(/Parser temporarily unavailable/);
+    rpc.mockImplementation(async (_plugin, _method, args) => ({ ok: true, data: { ...flowSource, ...(args.visualize ? { visualization } : {}) } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh implementation' }));
+    await screen.findByTitle('Salesforce Flow visualizer');
+    expect(screen.queryByText(/Parser temporarily unavailable/)).toBeNull();
+  });
+  it('isolates cached snapshots by plugin, project, target, origin and org identity', async () => {
+    const first = render(<AgentActionPanel {...props} />);
+    await screen.findByTitle('Action implementation source');
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    first.unmount();
+    rpc.mockImplementation(() => new Promise(() => {}));
+    const variants = [
+      { pluginId: 'another-plugin' }, { projectId: 'another-project' },
+      { action: actions[1] }, { initialOrigin: 'org' as const },
+      { org: { ...org, orgId: 'other' } }, { org: { ...org, username: 'other-user' } },
+    ];
+    for (const variant of variants) {
+      const next = render(<AgentActionPanel {...props} {...variant} />);
+      expect(screen.queryByTitle('Action implementation source')).toBeNull();
+      expect(screen.getByRole('status').textContent).toContain('Loading');
+      next.unmount();
+    }
+    render(<AgentActionPanel {...props} />);
+    expect(screen.getByTitle('Action implementation source')).toBeTruthy();
+  });
+  it('defers a shared origin change until a retained tab is visible again', async () => {
+    const view = render(<AgentActionPanel {...props} />);
+    await screen.findByTitle('Action implementation source');
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(2));
+    rpc.mockClear();
+    view.rerender(<AgentActionPanel {...props} visible={false} initialOrigin="org" />);
+    expect(rpc).not.toHaveBeenCalled();
+    view.rerender(<AgentActionPanel {...props} visible initialOrigin="org" />);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('salesforce', 'agentActions.source', expect.objectContaining({ origin: 'org' })));
+  });
   it('polls fresh local Apex and scoped file changes while retaining the source frame when unchanged', async () => {
     vi.useFakeTimers();
     const ui = render(<AgentActionPanel {...props} org={null} />);

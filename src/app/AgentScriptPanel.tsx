@@ -71,6 +71,7 @@ import { AgentforcePreviewPanel } from './AgentforcePreviewPanel.js';
 import type { AgentAction } from '../../lib/agent-action-model.js';
 import type { UiCommand } from '../../lib/workbench-control.js';
 import { AgentActionExplorer, AgentActionPanel } from './AgentActionPanel.js';
+import { RetainedReferenceView } from './studio/RetainedReferenceView.js';
 import { AGENT_ACTION_STYLES } from './agent-action-styles.js';
 import { agentDraftKey, readAgentDraft, writeAgentDraft, clearAgentDraft, rememberAgentSelection, recalledAgentSelection } from './agent-script-drafts.js';
 import { NewAgentDialog } from './NewAgentDialog.js';
@@ -1649,33 +1650,36 @@ function AgentScriptWorkspace(props: AgentScriptPanelProps) {
       <AnalyticsView pluginId={pluginId} projectId={projectId} visible={analyticsActive} />
     </div>
   ) : false;
-  const targetTabView = showTargetTab && activeEditorTab && !orgTabActive && activeEditorTab.kind !== 'view' ? (
-    <div className="sf-etab-view" data-testid="studio-target-view">
-      {activeEditorTab.kind === 'type'
-        ? <LightningTypeView key={`${projectId}:${activeEditorTab.id}`} pluginId={pluginId} projectId={projectId} typeRef={activeEditorTab.target ?? activeEditorTab.label}
-          usedBy={explorerNodes.find(node => node.kind === 'lightning-type' && node.apiName === (activeEditorTab.target ?? activeEditorTab.label))?.usedBy}
+  // Keep open references mounted: returning to a Flow preserves its canvas and viewport.
+  // Closing a tab releases its view; the bounded read cache can restore its snapshot later.
+  const targetTabView = studio.tabs.filter(tab => ['type', 'lwc', 'apex', 'flow'].includes(tab.kind)).map(targetTab => {
+    const shown = showTargetTab && activeEditorTab?.id === targetTab.id;
+    return <RetainedReferenceView key={`${projectId}:${targetTab.id}`} active={shown} testId="studio-target-view">
+      {targetTab.kind === 'type'
+        ? <LightningTypeView pluginId={pluginId} projectId={projectId} typeRef={targetTab.target ?? targetTab.label}
+          usedBy={explorerNodes.find(node => node.kind === 'lightning-type' && node.apiName === (targetTab.target ?? targetTab.label))?.usedBy}
           onOpenAgent={path => void openFile(path)}
           onOpenComponent={ref => openNode(explorerNodes.find(node => node.kind === 'lwc' && node.apiName === ref) ?? { kind: 'lwc', apiName: ref })} />
-        : activeEditorTab.kind === 'lwc'
+        : targetTab.kind === 'lwc'
         ? (() => {
-          const ref = activeEditorTab.target ?? activeEditorTab.label;
+          const ref = targetTab.target ?? targetTab.label;
           const node = explorerNodes.find(row => row.kind === 'lwc' && row.apiName === ref);
-          return <LwcBundleView key={`${projectId}:${activeEditorTab.id}`} pluginId={pluginId} projectId={projectId} componentRef={ref}
+          return <LwcBundleView pluginId={pluginId} projectId={projectId} componentRef={ref}
             usedBy={node?.usedBy} via={node?.via} onOpenAgent={path => void openFile(path)}
             onOpenType={type => openNode(explorerNodes.find(row => row.kind === 'lightning-type' && row.apiName === type) ?? { kind: 'lightning-type', apiName: type })} />;
         })()
         : (() => {
-          const target = activeEditorTab.target ?? `${activeEditorTab.kind}://${activeEditorTab.label}`;
-          const context = dependencyContext(target, activeEditorTab.kind, activeEditorTab.label, explorerNodes, activePath, actions);
-          return <AgentActionPanel key={`${projectId}:${activeEditorTab.id}`} pluginId={pluginId} projectId={projectId} org={org}
+          const target = targetTab.target ?? `${targetTab.kind}://${targetTab.label}`;
+          const context = dependencyContext(target, targetTab.kind, targetTab.label, explorerNodes, activePath, actions);
+          return <AgentActionPanel pluginId={pluginId} projectId={projectId} org={org} visible={shown}
             action={targetAction(target, '')}
             {...(context ? { context: { ...context, onOpen: () => openAgentTab(context.path) } } : {})}
             initialOrigin={studio.actionOrigin} onOriginChange={chooseActionOrigin}
             onReveal={() => undefined}
             onOpenTarget={target => { const match = TARGET_PATTERN.exec(target); if (match) openTarget(match[1] as 'apex' | 'flow', match[2]); }} />;
         })()}
-    </div>
-  ) : false;
+    </RetainedReferenceView>;
+  });
 
   const problemsCount = countProblems(problems);
   // An agent's Script tab goes with the agent (close the agent tab), so "close others / all" never takes it.
@@ -1875,7 +1879,13 @@ function AgentScriptWorkspace(props: AgentScriptPanelProps) {
         {actionTabs.map(tab => <div className={`af-related-tab${selectedActionId === tab.action.id ? ' is-active' : ''}`} key={tab.action.id}><button title={`${tab.action.owner} · ${tab.action.target}`} aria-pressed={selectedActionId === tab.action.id} onClick={() => setSelectedActionId(tab.action.id)}>{tab.action.name}</button><button aria-label={`Close ${tab.action.name}`} onClick={() => { setActionTabs(tabs => tabs.filter(t => t.action.id !== tab.action.id)); if (selectedActionId === tab.action.id) setSelectedActionId(null); }}>×</button></div>)}
       </div>}
       {!selectedAction && <div className="af-actions-list"><AgentActionExplorer actions={actions} selected={selectedActionId ?? undefined} onOpen={openAction} /></div>}
-      {selectedAction && <AgentActionPanel key={`${projectId}:${activePath}:${selectedAction.id}`} pluginId={pluginId} projectId={projectId} org={org} action={selectedAction} onOpenType={ref => openNode({ kind: 'lightning-type', apiName: ref })} initialOrigin={selectedTab?.origin} onOriginChange={origin => { chooseActionOrigin(origin); setActionTabs(tabs => tabs.map(tab => tab.action.id === selectedActionId ? { ...tab, origin } : tab)); }} onReveal={revealLine} onOpenTarget={(target, origin) => openAction(targetAction(target, `Referenced by ${selectedAction.name}`), origin)} />}
+      {actionTabs.map(tab => {
+        const shown = selectedAction?.id === tab.action.id;
+        const currentAction = actions.find(action => action.id === tab.action.id) ?? tab.action;
+        return <RetainedReferenceView key={`${projectId}:${activePath}:${tab.action.id}`} active={shown}>
+          <AgentActionPanel pluginId={pluginId} projectId={projectId} org={org} action={currentAction} visible={shown} onOpenType={ref => openNode({ kind: 'lightning-type', apiName: ref })} initialOrigin={tab.origin} onOriginChange={origin => { chooseActionOrigin(origin); setActionTabs(tabs => tabs.map(row => row.action.id === tab.action.id ? { ...row, origin } : row)); }} onReveal={revealLine} onOpenTarget={(target, origin) => openAction(targetAction(target, `Referenced by ${currentAction.name}`), origin)} />
+        </RetainedReferenceView>;
+      })}
     </div>;
   };
 

@@ -1,3 +1,5 @@
+import { FdeCockpit } from './FdeCockpit.js';
+import { CockpitStencil } from '@zana-ai/zcc-ui/cockpit-canvas';
 import { SalesforcePicklist } from './components/SalesforcePicklist.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ArrowLeft, Bot, Database, FileCode, FlaskConical, Home, Package } from 'lucide-react';
@@ -62,11 +64,15 @@ export function SalesforceOrgsPanel(props: HubProps) {
 }
 
 export function SalesforceFdePanel({ pluginId, subPath, viewProfile }: ProfilePageProps) {
-  const projectKey = 'salesforce:fde:project:' + (viewProfile?.id ?? 'salesforce/fde');
-  return <ProjectHub key={projectKey} pluginId={pluginId} subPath={subPath} panelId="fde" projectKey={projectKey} />;
+  const viewId = viewProfile?.id ?? 'salesforce/fde';
+  const projectKey = 'salesforce:fde:project:' + viewId;
+  return <ProjectHub key={projectKey} pluginId={pluginId} subPath={subPath} panelId="fde" projectKey={projectKey}
+    cockpitLayoutKey={`salesforce:fde-canvas:v1:${viewId}`} />;
 }
 
-function ProjectHub({ pluginId, subPath, panelId, projectKey }: HubProps & { panelId: 'orgs' | 'fde'; projectKey: string }) {
+function ProjectHub({ pluginId, subPath, panelId, projectKey, cockpitLayoutKey }: HubProps & {
+  panelId: 'orgs' | 'fde'; projectKey: string; cockpitLayoutKey?: string;
+}) {
   const navigate = useZccNavigate();
   const title = panelId === 'fde' ? 'Salesforce FDE' : 'Salesforce';
   const activeView = HUB_TOOL_ORDER.find(id => id === subPath);
@@ -130,17 +136,101 @@ function ProjectHub({ pluginId, subPath, panelId, projectKey }: HubProps & { pan
     </label>
   );
   if (activeView && project) {
+    const fdeHome = cockpitLayoutKey && activeView === 'overview'
+      ? { layoutKey: cockpitLayoutKey, projectName: project.name, projectPicker }
+      : undefined;
     return (
       <SalesforcePanelFrame actions={<>
         <button className="sf-btn quiet" type="button" onClick={() => navigate.toPluginPanel(panelId)}><ArrowLeft aria-hidden="true" />{panelId === 'fde' ? 'All tools' : 'Salesforce home'}</button>
-        {projectPicker}
+        {!fdeHome && projectPicker}
       </>} title={title}>
         <style>{HUB_STYLES}</style>
         <div className="sf-hub-workbench" data-testid="salesforce-hub-workbench">
-          <SalesforceProjectTab key={project.id} pluginId={pluginId} projectId={project.id} view={activeView} onViewChange={view => open(view)} />
+          <SalesforceProjectTab key={project.id} pluginId={pluginId} projectId={project.id} view={activeView} fdeHome={fdeHome} onViewChange={view => open(view)} />
         </div>
       </SalesforcePanelFrame>
     );
+  }
+  const studioCard = (
+      <section className="sf-hub-studio" aria-labelledby="sf-hub-studio-title">
+        <div className="sf-hub-studio-head">
+          <span className="sf-hub-studio-icon"><Bot aria-hidden="true" /></span>
+          <div>
+            <h3 id="sf-hub-studio-title">Agentforce Studio</h3>
+            <div className="sf-muted sf-small">Author Agent Script, preview conversations, run tests and publish.</div>
+          </div>
+        </div>
+        {listed.error ? (
+          <div className="sf-hub-note" role="alert">
+            {listed.error} <button className="sf-btn quiet" type="button" onClick={() => void listed.refresh()}>Retry</button>
+          </div>
+        ) : !listed.data ? (
+          <CockpitStencil label="Loading projects…" rows={2} />
+        ) : !project ? (
+          <div className="sf-hub-note">
+            {panelId === 'fde' ? <>Under Machines in the sidebar, use the + next to your computer to add a project folder. <button className="sf-btn quiet" type="button" disabled={listed.busy} onClick={() => void listed.refresh()}>Refresh projects</button></> : 'Add a local project folder from the sidebar to open the Studio in it.'}
+          </div>
+        ) : (
+          <>
+            <div className="sf-hub-project">
+              {projectPicker}
+              <span className="sf-muted sf-small" data-testid="salesforce-hub-target">
+                {target ? <>Target <strong>{target}</strong></> : 'Uses the shared default org'}
+                {!project.dxProject && ' · drafts only, no DX project'}
+              </span>
+            </div>
+            <div className="sf-hub-actions">
+              <button className="sf-btn primary" type="button" onClick={() => open('agentforce')}><Bot aria-hidden="true" />Open Studio</button>
+              {canOpenWindow && (
+                <button className="sf-btn" type="button" onClick={() => void openWindow()}><AppWindow aria-hidden="true" />Open in own window</button>
+              )}
+            </div>
+            {windowError && <div className="sf-hub-note" role="status">{windowError}</div>}
+          </>
+        )}
+      </section>
+  );
+  const tools = <>
+      <h3>Tools</h3>
+      <div className="sf-hub-tiles">
+        {HUB_TOOL_ORDER.map(view => {
+          const { label, description, icon } = TOOLS[view];
+          const Icon = ICONS[icon];
+          return (
+            <button className="sf-hub-tile" type="button" key={view} disabled={!project} onClick={() => open(view)}>
+              <span className="sf-hub-tile-icon"><Icon aria-hidden="true" /></span>
+              <strong>{label}</strong>
+              <span className="sf-muted sf-small">{description}</span>
+            </button>
+          );
+        })}
+      </div>
+  </>;
+  const recentAgents = recentRows.length > 0 && (
+    <>
+      <h3>Recent agents</h3>
+      <ul className="sf-hub-recent" aria-label="Recent agents">
+        {recentRows.map(row => (
+          <li key={`${row.projectId}:${row.path}`}>
+            <button type="button" title={row.path} onClick={() => openRecent(row)}>
+              <FileCode aria-hidden="true" />
+              <span className="sf-grow">
+                <strong>{fileName(row.path)}</strong>
+                <span className="sf-muted sf-small"> · {names.get(row.projectId)} · {ago(row.openedAt, Date.now())}</span>
+              </span>
+              <span className="sf-muted sf-small">Open</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  if (cockpitLayoutKey) {
+    return <SalesforcePanelFrame title={title}>
+      <style>{HUB_STYLES}</style>
+      <FdeCockpit layoutKey={cockpitLayoutKey + ':projects'} summary={studioCard}
+        tools={tools} activity={recentAgents && <div className="sf-content">{recentAgents}</div>} activityTitle="Recent agents" />
+    </SalesforcePanelFrame>;
   }
   return (
     <SalesforcePanelFrame title={title}>
@@ -149,79 +239,9 @@ function ProjectHub({ pluginId, subPath, panelId, projectKey }: HubProps & { pan
         <h2>{title}</h2>
         <p className="sf-muted">{panelId === 'fde' ? 'Choose a project to build agents, investigate issues and deliver changes.' : 'Build agents, explore data and ship changes in your Salesforce projects.'}</p>
 
-        <section className="sf-hub-studio" aria-labelledby="sf-hub-studio-title">
-          <div className="sf-hub-studio-head">
-            <span className="sf-hub-studio-icon"><Bot aria-hidden="true" /></span>
-            <div>
-              <h3 id="sf-hub-studio-title">Agentforce Studio</h3>
-              <div className="sf-muted sf-small">Author Agent Script, preview conversations, run tests and publish.</div>
-            </div>
-          </div>
-          {listed.error ? (
-            <div className="sf-hub-note" role="alert">
-              {listed.error} <button className="sf-btn quiet" type="button" onClick={() => void listed.refresh()}>Retry</button>
-            </div>
-          ) : !listed.data ? (
-            <div className="sf-muted sf-small">Loading projects…</div>
-          ) : !project ? (
-            <div className="sf-hub-note">
-              {panelId === 'fde' ? <>Under Machines in the sidebar, use the + next to your computer to add a project folder. <button className="sf-btn quiet" type="button" disabled={listed.busy} onClick={() => void listed.refresh()}>Refresh projects</button></> : 'Add a local project folder from the sidebar to open the Studio in it.'}
-            </div>
-          ) : (
-            <>
-              <div className="sf-hub-project">
-                {projectPicker}
-                <span className="sf-muted sf-small" data-testid="salesforce-hub-target">
-                  {target ? <>Target <strong>{target}</strong></> : 'Uses the shared default org'}
-                  {!project.dxProject && ' · drafts only, no DX project'}
-                </span>
-              </div>
-              <div className="sf-hub-actions">
-                <button className="sf-btn primary" type="button" onClick={() => open('agentforce')}><Bot aria-hidden="true" />Open Studio</button>
-                {canOpenWindow && (
-                  <button className="sf-btn" type="button" onClick={() => void openWindow()}><AppWindow aria-hidden="true" />Open in own window</button>
-                )}
-              </div>
-              {windowError && <div className="sf-hub-note" role="status">{windowError}</div>}
-            </>
-          )}
-        </section>
-
-        <h3>Tools</h3>
-        <div className="sf-hub-tiles">
-          {HUB_TOOL_ORDER.map(view => {
-            const { label, description, icon } = TOOLS[view];
-            const Icon = ICONS[icon];
-            return (
-              <button className="sf-hub-tile" type="button" key={view} disabled={!project} onClick={() => open(view)}>
-                <span className="sf-hub-tile-icon"><Icon aria-hidden="true" /></span>
-                <strong>{label}</strong>
-                <span className="sf-muted sf-small">{description}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {recentRows.length > 0 && (
-          <>
-            <h3>Recent agents</h3>
-            <ul className="sf-hub-recent" aria-label="Recent agents">
-              {recentRows.map(row => (
-                <li key={`${row.projectId}:${row.path}`}>
-                  <button type="button" title={row.path} onClick={() => openRecent(row)}>
-                    <FileCode aria-hidden="true" />
-                    <span className="sf-grow">
-                      <strong>{fileName(row.path)}</strong>
-                      <span className="sf-muted sf-small"> · {names.get(row.projectId)} · {ago(row.openedAt, Date.now())}</span>
-                    </span>
-                    <span className="sf-muted sf-small">Open</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-
+        {studioCard}
+        {tools}
+        {recentAgents}
         {panelId === 'orgs' && <>
           <h3>Connected orgs</h3>
           <p className="sf-muted sf-small">The shared default applies to projects without their own target.</p>
