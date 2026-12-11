@@ -931,7 +931,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
   await expect(component.locator('iframe[title="Sketch of orderCard"]')).toBeVisible();
   await component.getByRole('button', { name: 'c__OrderRequest', exact: true }).click();
   await typeBrowser.getByRole('button', { name: 'lookup ↗', exact: true }).click();
-  const typedAction = agent.getByTestId('agent-action-panel');
+  const typedAction = agent.locator('[data-testid="agent-action-panel"]:visible');
   await typedAction.getByRole('button', { name: 'Contract', exact: true }).click();
   const typeLink = typedAction.getByRole('button', { name: 'c__OrderRequest ↗', exact: true });
   await typeLink.click();
@@ -1007,7 +1007,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
     await page.screenshot({ path: testInfo.outputPath(`thread-agent-actions-list-${theme}.png`) });
     await selectedRow.focus();
     await selectedRow.press('Enter');
-    const detail = actions.getByTestId('agent-action-panel');
+    const detail = actions.locator('[data-testid="agent-action-panel"]:visible');
     await expect(list).toBeHidden();
     await expect(back).toBeFocused();
     await expect.poll(() => detail.evaluate(el => getComputedStyle(el).display)).toBe('flex');
@@ -1501,8 +1501,8 @@ test('Agentforce action explorer: real source RPC, Apex colors, Flow map and pre
   await expect(preview.getByLabel('Preview message', { exact: true })).toBeEnabled();
   await openTool(studio, 'Actions');
   await studio.getByRole('button', { name: 'Inspect lookup in start_agent.orders' }).click();
-  const detail = studio.getByTestId('agent-action-panel');
-  const source = page.frameLocator('iframe[title="Action implementation source"]');
+  const detail = studio.locator('[data-testid="agent-action-panel"]:visible');
+  const source = page.frameLocator('iframe[title="Action implementation source"]:visible');
   await expect(source.getByTestId('action-source-editor')).toBeVisible();
   await expect(source.locator('.view-lines')).toContainText('InvocableMethod');
   // Separate read-only model with real Apex token colors in the built iframe.
@@ -1628,7 +1628,7 @@ test('Salesforce Flow visualizer: official canvas, branches, details, themes and
   await studio.getByTestId('salesforce-agent-script-file:force-app/Orders.agent').click();
   await openTool(studio, 'Actions');
   await studio.getByRole('button', { name: 'Inspect refund in start_agent.orders' }).click();
-  const detail = studio.getByTestId('agent-action-panel');
+  const detail = studio.locator('[data-testid="agent-action-panel"]:visible');
   const frame = detail.locator('iframe[title="Salesforce Flow visualizer"]');
   const flow = page.frameLocator('iframe[title="Salesforce Flow visualizer"]');
   const refresh = detail.getByRole('button', { name: 'Refresh implementation', exact: true });
@@ -1645,6 +1645,19 @@ test('Salesforce Flow visualizer: official canvas, branches, details, themes and
   await expect(flow.getByText('Tomorrow', { exact: true })).toBeVisible();
   await expect(flow.getByText(/After commit|Run Asynchronously/).first()).toBeVisible();
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  // The same canvas survives action switches, Map/Source switches, and an unchanged refresh.
+  await frame.evaluate(el => { (el as HTMLElement).dataset.cacheProbe = 'retained'; });
+  await detail.getByRole('button', { name: 'Source', exact: true }).click();
+  await detail.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(frame).toHaveAttribute('data-cache-probe', 'retained');
+  await studio.locator('.af-related-tabs').getByRole('button', { name: 'All actions' }).click();
+  await studio.getByRole('button', { name: 'Inspect lookup in start_agent.orders' }).click();
+  await expect(detail.getByRole('heading', { name: 'OrderLookup', exact: true })).toBeVisible();
+  await studio.locator('.af-related-tabs').getByRole('button', { name: 'refund', exact: true }).click();
+  await expect(frame).toHaveAttribute('data-cache-probe', 'retained');
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(frame).toHaveAttribute('data-cache-probe', 'retained');
   await expect(detail.locator('.af-flow-toolbar')).toHaveCount(1);
   await expect(detail.locator('.af-flow-toolbar').getByRole('button', { name: 'Fit view', exact: true })).toBeVisible();
   const expandFlow = detail.getByRole('button', { name: 'Expand Flow', exact: true });
@@ -1702,15 +1715,33 @@ test('Salesforce Flow visualizer: official canvas, branches, details, themes and
   // A failed local asset must leave a usable map and the complete source.
   await page.route('**/assets/flow-visualizer/*.html', route => route.abort());
   await detail.getByRole('button', { name: 'Refresh implementation' }).click();
-  // An unchanged refresh preserves the mounted canvas. Reopen Map to request the blocked asset.
+  // Unchanged refreshes and tab switches preserve the canvas. Fit view requests the blocked asset.
   await expect(refresh).toBeEnabled();
   await expect(frame).toBeVisible();
   await detail.getByRole('button', { name: 'Source', exact: true }).click();
   await detail.getByRole('button', { name: 'Map', exact: true }).click();
+  await detail.getByRole('button', { name: 'Fit view', exact: true }).click();
   await expect(detail.getByLabel('Flow implementation map')).toBeVisible({ timeout: 15_000 });
   await expect(detail.getByText(/Showing the basic map/)).toBeVisible();
   await detail.getByRole('button', { name: 'Source', exact: true }).click();
-  await expect(page.frameLocator('iframe[title="Action implementation source"]').getByTestId('action-source-editor')).toBeVisible();
+  await expect(detail.frameLocator('iframe[title="Action implementation source"]:visible').getByTestId('action-source-editor')).toBeVisible();
+  // Editor dependency tabs retain the same canvas too, and closing a tab releases it.
+  await page.unroute('**/assets/flow-visualizer/*.html');
+  await sidePanel(page).getByTestId('thread-secondary-hide').click();
+  const explorer = studioPanel(page).getByTestId('salesforce-agent-script-explorer');
+  await explorer.getByRole('button', { name: /^CheckReturn(?:\s|$)/ }).first().click();
+  const target = studioPanel(page).locator('[data-testid="studio-target-view"]:visible');
+  const targetFrame = target.locator('iframe[title="Salesforce Flow visualizer"]');
+  await expect(target.frameLocator('iframe[title="Salesforce Flow visualizer"]').getByText('Each order item', { exact: true })).toBeVisible();
+  await targetFrame.evaluate(el => { (el as HTMLElement).dataset.cacheProbe = 'editor'; });
+  await editorTabs(page).getByRole('tab', { name: /^Script/ }).click();
+  await editorTabs(page).getByRole('tab', { name: /FLOW CheckReturn/ }).click();
+  await expect(targetFrame).toHaveAttribute('data-cache-probe', 'editor');
+  await editorTabs(page).getByRole('button', { name: 'Close CheckReturn', exact: true }).click();
+  await expect(studioPanel(page).locator('[data-testid="studio-target-view"] iframe')).toHaveCount(0);
+  await explorer.getByRole('button', { name: /^CheckReturn(?:\s|$)/ }).first().click();
+  await expect(targetFrame).toBeVisible();
+  await expect(targetFrame).not.toHaveAttribute('data-cache-probe', 'editor');
   expect(readFileSync(flowPath, 'utf8')).toBe(xml);
   expect(errors).toEqual([]);
 });

@@ -11,6 +11,8 @@ import { flowFromXml, flowModel, flowRunModeLabel, flowSignature, flowTouches, f
 import { LoadingState } from './components/SalesforceState.js';
 import { AgentReferenceRow, AgentReferenceSearch } from './AgentReferenceList.js';
 import { RefreshButton } from './components/RefreshButton.js';
+import { cachedRead, readCacheKey, rememberRead } from './studio/read-cache.js';
+import { RetainedReferenceView } from './studio/RetainedReferenceView.js';
 
 export function AgentActionExplorer({ actions, selected, onOpen }: { actions: AgentAction[]; selected?: string; onOpen(action: AgentAction): void }) {
   const [query, setQuery] = useState('');
@@ -122,12 +124,12 @@ export function sourceDrift(kind: 'apex' | 'flow', project?: ActionSource, orgSo
 /** The agent a dependency tab was reached from; the header links back to it. */
 export interface ActionContext { label: string; title?: string; onOpen(): void }
 
-export function AgentActionPanel({ pluginId, projectId, action, org, context, onReveal, onOpenTarget, onOpenType, onOriginChange, initialOrigin = 'project' }: {
+export function AgentActionPanel({ pluginId, projectId, action, org, context, onReveal, onOpenTarget, onOpenType, onOriginChange, initialOrigin = 'project', visible = true }: {
   pluginId: string; projectId?: string; action: AgentAction; org: PublicOrgView | null; context?: ActionContext;
-  initialOrigin?: 'project' | 'org'; onOriginChange?(origin: 'project' | 'org'): void; onReveal(line: number): void; onOpenTarget(target: string, origin: 'project' | 'org'): void; onOpenType?(ref: string): void;
+  initialOrigin?: 'project' | 'org'; visible?: boolean; onOriginChange?(origin: 'project' | 'org'): void; onReveal(line: number): void; onOpenTarget(target: string, origin: 'project' | 'org'): void; onOpenType?(ref: string): void;
 }) {
   const [origin, setOrigin] = useState(initialOrigin);
-  useEffect(() => setOrigin(initialOrigin), [initialOrigin]);
+  useEffect(() => { if (visible) setOrigin(initialOrigin); }, [initialOrigin, visible]);
   const chooseOrigin = (next: 'project' | 'org') => { setOrigin(next); setCandidate(''); onOriginChange?.(next); };
   const [chosenTab, setTab] = useState<ActionTab>('implementation');
   const [rail, setRail] = useState(false);
@@ -140,10 +142,10 @@ export function AgentActionPanel({ pluginId, projectId, action, org, context, on
   const dependency = action.id.startsWith('dependency:');
   const tabs = actionTabs(action, parsed?.kind);
   const tab = tabs.some(([id]) => id === chosenTab) ? chosenTab : 'implementation';
-  const key = JSON.stringify([pluginId, projectId, action.target, origin, org?.orgId, org?.alias, candidate]);
+  const key = readCacheKey(pluginId, projectId, 'action', JSON.stringify([action.target, origin, org?.orgId, org?.alias, org?.username, org?.apiVersion, candidate]));
   const orgArgs = () => ({ orgAlias: org!.alias || org!.username });
   const { data, error, busy, refresh, revision } = useReferenceRefresh<ActionSource>({
-    scope: key, projectId, element: root, automatic: origin === 'project',
+    scope: key, projectId, element: root, automatic: origin === 'project', initial: cachedRead<ActionSource>(key),
     enabled: Boolean(parsed) && (origin === 'project' || Boolean(org)),
     paths: data => data?.status === 'ready' && data.origin === 'project' ? [data.label] : [],
     read: async ({ reason, previous, isCurrent }) => {
@@ -154,14 +156,16 @@ export function AgentActionPanel({ pluginId, projectId, action, org, context, on
         return result.data;
       };
       const isFlow = parsed?.kind === 'flow';
-      // Background checks read cheap local XML first. The official viewer is rebuilt only for changed source.
-      if (reason !== 'initial' && reason !== 'manual') {
+      // Revalidate cached snapshots cheaply; unchanged source keeps the canvas and its viewport.
+      // A manual refresh also retries a failed visualization.
+      if (previous || (reason !== 'initial' && reason !== 'manual')) {
         const next = await fetch(false);
-        if (sourceFingerprint(next) === sourceFingerprint(previous)) return previous!;
+        if (sourceFingerprint(next) === sourceFingerprint(previous) && !(reason === 'manual' && previous?.visualizationError)) return previous!;
         if (!isCurrent() || !isFlow || next.status !== 'ready') return next;
       }
       return fetch(isFlow);
     },
+    remember: data => rememberRead(key, data),
   });
   const refreshImplementation = () => { refresh(); setDriftReload(value => value + 1); };
   // Drift needs the other side too: read it once the shown side is ready. A failure only means no drift signal.
@@ -239,8 +243,8 @@ export function AgentActionPanel({ pluginId, projectId, action, org, context, on
       {tab === 'implementation' && flow?.model && <div className="af-action-tools"><button aria-pressed={rail} aria-label={rail ? 'Hide contract panel' : 'Show contract panel'} title="Inputs, outputs and what this Flow touches" onClick={() => setRail(value => !value)}><PanelRight size={14} aria-hidden="true" /></button></div>}
     </nav>}
     <div className={`af-action-content${tab === 'implementation' || tab === 'source' ? ' is-implementation' : ''}`}>
-      {tab === 'implementation' && loadState(parsed?.kind === 'flow' ? flowMap : code)}
-      {tab === 'source' && loadState(code)}
+      <RetainedReferenceView active={tab === 'implementation'}>{loadState(parsed?.kind === 'flow' ? flowMap : code)}</RetainedReferenceView>
+      <RetainedReferenceView active={tab === 'source'}>{loadState(code)}</RetainedReferenceView>
       {tab === 'parameters' && <><p className="af-action-note">{dependency ? `Inputs and outputs ${origin === 'project' ? 'this project’s implementation' : 'the selected org’s registered contract'} exposes. Open an action in the agent to compare them with its declarations.` : `Compare action declarations with ${origin === 'project' ? 'this project’s implementation' : 'the selected org’s registered contract'}. Name matches do not verify type compatibility or runtime behavior.`}</p>{data?.contractMessage && <p className="af-action-note">{data.contractMessage}</p>}{error && <p role="alert" className="af-action-note">{error}</p>}<Parameters onOpenType={onOpenType} title="Inputs" rows={inputRows} verified={actualInputs !== undefined} compare={!dependency} contractLabel={origin === 'project' ? 'Project implementation' : 'Org contract'} /><Parameters onOpenType={onOpenType} title="Outputs" rows={outputRows} verified={actualOutputs !== undefined} compare={!dependency} contractLabel={origin === 'project' ? 'Project implementation' : 'Org contract'} /></>}
       {tab === 'usage' && <><p className="af-action-note">Static references in the current editor draft. Availability does not mean the action executed.</p><button className="af-target-link" onClick={() => onReveal(action.line)}>Go to action definition · line {action.line} ↗</button>{action.uses.length ? action.uses.map((use, i) => <article className="af-action-use" key={i}><button onClick={() => onReveal(use.line)}>{use.kind === 'run' ? 'Explicit run' : 'Available to the model'} <span>Line {use.line} ↗</span></button><pre>{use.code}</pre></article>) : <p className="af-action-note">No direct calls or model bindings found in this scope.</p>}</>}
     </div>

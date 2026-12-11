@@ -1,11 +1,13 @@
 /**
  * @vitest-environment happy-dom
+ * @vitest-environment-options {"settings":{"enableIframePageLoading":true}}
  */
 import React, { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLAYGROUND_BRIDGE_SOURCE } from './playground-bridge.js';
+import { clearReadCache } from './studio/read-cache.js';
 
 const control: { options?: any } = {};
 vi.mock('./useSalesforceControl.js', () => ({ useSalesforceControl: (options: unknown) => { control.options = options; } }));
@@ -62,7 +64,7 @@ const exec = (command: string, input: Record<string, unknown> = {}) => control.o
 const sent = (el: HTMLElement) => (el.querySelector('iframe')!.contentWindow!.postMessage as any).mock.calls.map((c: any[]) => c[0]);
 
 beforeEach(() => {
-  localStorage.clear(); rpc.mockClear(); observers.length = 0; width = 1000; realtime = undefined;
+  clearReadCache(); localStorage.clear(); rpc.mockClear(); observers.length = 0; width = 1000; realtime = undefined;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ width, height: 600, top: 0, left: 0, right: width, bottom: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect);
   (globalThis as any).ResizeObserver = class { constructor(cb: any) { observers.push(w => cb([{ contentRect: { width: w } }])); } observe() {} disconnect() {} };
   vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockImplementation(function (this: HTMLIFrameElement) {
@@ -592,7 +594,7 @@ describe('AgentScriptPanel studio layout', () => {
     await act(async () => { fireEvent.click([...typeView.querySelectorAll('button')].find(n => n.textContent === 'c/ghost')!); });
     await flush();
     expect(rpc).toHaveBeenCalledWith('salesforce', 'studio.lwc', { projectId: 'proj-1', ref: 'c/ghost' });
-    expect(el.querySelector('[data-testid="lwc-bundle-view"] h2')!.textContent).toBe('ghost');
+    expect(el.querySelector('[data-testid="studio-target-view"]:not([style]) [data-testid="lwc-bundle-view"] h2')!.textContent).toBe('ghost');
     rpc.mockImplementation(base);
   });
 
@@ -616,6 +618,46 @@ describe('AgentScriptPanel studio layout', () => {
     rpc.mockImplementation(base);
   });
 
+  it('retains a Flow across editor and detail tabs, releases it on close, and reuses its cached visualization on reopen', async () => {
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (plugin, method, args) => {
+      if (method === 'studio.explorer') return { ok: true, nodes: [{ kind: 'flow', apiName: 'CheckReturn' }] };
+      if (method === 'agentActions.source') return { ok: true, data: { origin: args.origin, target: args.target, status: 'ready', label: 'flows/CheckReturn.flow-meta.xml',
+        content: '<Flow><label>Check return</label><processType>AutoLaunchedFlow</processType><assignments><name>done</name><label>Done</label></assignments></Flow>',
+        ...(args.visualize ? { visualization: { fileName: 'CheckReturn.flow-meta.xml', data: { nodes: [], edges: [] } } } : {}) } };
+      return base(plugin, method, args);
+    });
+    try {
+      const el = await mount('force-app/bots/QC.agent');
+      await ready(el);
+      await openReferences(el);
+      const openFlow = () => [...el.querySelectorAll('.sf-as-explorer button')].find(n => n.textContent?.includes('CheckReturn'))!;
+      await act(async () => { fireEvent.click(openFlow()); });
+      await flush();
+      const view = el.querySelector<HTMLElement>('[data-testid="studio-target-view"]')!;
+      const frame = view.querySelector('iframe')!;
+      expect(frame.title).toBe('Salesforce Flow visualizer');
+      const readCount = () => rpc.mock.calls.filter(call => call[1] === 'agentActions.source').length;
+      const calls = readCount();
+      await act(async () => { fireEvent.click(within(el).getByRole('tab', { name: /^Script/ })); });
+      expect(view.style.display).toBe('none');
+      expect(frame.isConnected).toBe(true);
+      await act(async () => { fireEvent.click(within(el).getByRole('tab', { name: /CheckReturn/ })); });
+      expect(view.querySelector('iframe')).toBe(frame);
+      expect(readCount()).toBe(calls);
+      await act(async () => { fireEvent.click(within(view).getByRole('button', { name: 'Source', exact: true })); });
+      expect(frame.isConnected).toBe(true);
+      await act(async () => { fireEvent.click(within(view).getByRole('button', { name: 'Map', exact: true })); });
+      expect(view.querySelector('iframe')).toBe(frame);
+      await act(async () => { fireEvent.click(within(el).getByRole('button', { name: 'Close CheckReturn', exact: true })); });
+      expect(frame.isConnected).toBe(false);
+      await act(async () => { fireEvent.click(openFlow()); });
+      await flush();
+      expect(el.querySelector('[data-testid="studio-target-view"] iframe')?.getAttribute('title')).toBe('Salesforce Flow visualizer');
+      expect(rpc.mock.calls.filter(call => call[1] === 'agentActions.source' && call[2]?.visualize)).toHaveLength(1);
+    } finally { rpc.mockImplementation(base); }
+  });
+
   it('keeps a target tab in front when the panel remounts, and its agent tab restores the file', async () => {
     const first = await mount('force-app/bots/QC.agent');
     await ready(first);
@@ -632,7 +674,7 @@ describe('AgentScriptPanel studio layout', () => {
     const scriptTab = [...el.querySelectorAll('[aria-label="Open files"] [role="tab"]')].find(n => n.textContent?.includes('Script'))!;
     await act(async () => { fireEvent.click(scriptTab); });
     await flush();
-    expect(el.querySelector('[data-testid="studio-target-view"]')).toBeNull();
+    expect(el.querySelector('[data-testid="studio-target-view"]:not([style])')).toBeNull();
   });
 
   it('opens every implementation view on the last Project / Org choice', async () => {

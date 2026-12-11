@@ -1,5 +1,5 @@
 /**
- * Last answers of the Studio's read-only tabs (Lightning Types, components), keyed by plugin, project and ref. A tab that
+ * Last answers of the Studio's read-only tabs (implementations, Lightning Types, components), keyed by plugin, project and ref. A tab that
  * remounts shows its last answer at once while it reads again, instead of a loading state. Bounded, oldest first out.
  */
 const READ_CACHE_LIMIT = 32;
