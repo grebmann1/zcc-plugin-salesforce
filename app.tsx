@@ -8,9 +8,7 @@ import { CreateSalesforceProjectDialog } from './src/app/CreateSalesforceProject
 import { GuardrailReview } from './src/app/GuardrailReview.js';
 import { OrgPicker } from './src/app/OrgPicker.js';
 import { SalesforceOrgsPanel } from './src/app/SalesforceOrgsPanel.js';
-import { SupportWorkMode, SupportWorkModeSidebar } from './src/app/SupportWorkMode.js';
 import { salesDestinationForPath, salesDestinationPath } from './src/app/sales-mode-model.js';
-import { supportDestinationForPath, supportDestinationPath } from './src/app/support-mode-model.js';
 import { listProfileConnections } from './src/app/profile-data.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './src/app/SalesWorkMode.js';
 import { SalesforceProjectTab } from './src/app/SalesforceProjectTab.js';
@@ -143,21 +141,6 @@ export default definePluginApp((app) => {
     }
   };
   app.slots.navPanel(sales);
-  const support = {
-    id: 'support', title: 'Support', icon: 'Headset', placement: 'unlisted' as const, component: SupportWorkMode,
-    experimental_workMode: {
-      sidebar: SupportWorkModeSidebar, sidebarLabel: 'Case queues', listConnections: listProfileConnections, destinationPath: supportDestinationPath,
-      destinationForPath: supportDestinationForPath, basicHome: 'queue',
-      destinations: [
-        { id: 'queue', label: 'My queue', icon: 'Headset' },
-        { id: 'escalations', label: 'Escalations', icon: 'CircleAlert' },
-        { id: 'knowledge', label: 'Knowledge', icon: 'BookOpen' },
-        { id: 'all-open', label: 'All open cases', icon: 'Layers', visible: false },
-        { id: 'queued', label: 'Queue-owned cases', icon: 'Users', visible: false },
-      ],
-    },
-  };
-  app.slots.navPanel(support);
   app.slots.sidebarFooterAction({
     id: 'orgs',
     title: 'Salesforce',
