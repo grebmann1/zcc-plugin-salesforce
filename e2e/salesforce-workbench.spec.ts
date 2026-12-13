@@ -237,7 +237,8 @@ test("Salesforce workbench: real plugin, project targeting, data, operations and
     ? readFileSync(tracePath, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
     : [];
   expect(rows.length, "the plugin must run the spec's fake sf, not a real Salesforce CLI").toBeGreaterThan(0);
-  expect(rows.filter((row) => row.keychain !== "true")).toEqual([]);
+  // CLI authentication must stay in this isolated profile; macOS may use its native keychain.
+  expect(rows.filter((row) => row.home !== home)).toEqual([]);
   expect(roster.orgs).toHaveLength(160);
   expect(JSON.stringify(roster)).not.toContain("FAKE_PRIVATE_TOKEN");
   await route(window, `/projects/${projectId}`);
