@@ -22,6 +22,8 @@ const test = base.extend({
     writeFileSync(join(project, 'Example.agent'), AGENT_SCRIPT_EXAMPLES[0].source);
     const bin = join(home, 'bin'); mkdirSync(bin);
     writeFileSync(join(home, 'sf-mode'), 'success');
+    // The toolkit filters custom environment variables before spawning commands.
+    // Resolve fixture control files beside this fake CLI instead.
     writeFileSync(join(bin, 'sf'), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
