@@ -36,3 +36,4 @@ jobs:
         with:
           name: electron-results
           path: host/e2e/.artifacts
+          include-hidden-files: true
