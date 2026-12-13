@@ -25,8 +25,10 @@ const test = base.extend({
     writeFileSync(join(bin, 'sf'), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(process.env.SF_TOOLKIT_TRACE, JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
-const mode = fs.readFileSync(process.env.SF_TOOLKIT_MODE, 'utf8');
+const { join, dirname } = require('node:path');
+const fixtureHome = dirname(__dirname);
+fs.appendFileSync(join(fixtureHome, 'sf-toolkit-trace.jsonl'), JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
+const mode = fs.readFileSync(join(fixtureHome, 'sf-mode'), 'utf8');
 if(args[0] === 'plugins') {
   if(args[2] !== '@salesforce/plugin-code-analyzer') { console.error('Short plugin names require an unavailable npm registry'); process.exitCode=1; }
   else if(mode === 'failure') { console.error('Fixture plugin missing'); process.exitCode=1; }
@@ -38,7 +40,7 @@ else console.log(JSON.stringify({ result:{ nonScratchOrgs:[] } }));
     writeFileSync(join(bin, 'java'), `#!${process.execPath}\nconsole.error('Fixture Java 21');`, { mode: 0o700 });
     writeFileSync(join(bin, 'python3'), `#!${process.execPath}\nprocess.exitCode=1;`, { mode: 0o700 });
     writeFileSync(join(bin, 'python'), `#!${process.execPath}\nconsole.log('Fixture Python fallback');`, { mode: 0o700 });
-    await use({ ZCC_FAKE_PROVIDER: '1', ZCC_BUNDLED_PLUGINS_DIR: bundle, ZCC_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD:'0', NODE_PATH:'', PATH:`${bin}${delimiter}${process.env.PATH ?? ''}`, SF_TOOLKIT_TRACE:join(home,'sf-toolkit-trace.jsonl'), SF_TOOLKIT_MODE:join(home,'sf-mode') });
+    await use({ ZCC_FAKE_PROVIDER: '1', ZCC_BUNDLED_PLUGINS_DIR: bundle, ZCC_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD:'0', NODE_PATH:'', PATH:`${bin}${delimiter}${process.env.PATH ?? ''}` });
   }
 });
 test.use({ e2e:true, initialConfig:{ sponsorPromptDismissed:true } });
