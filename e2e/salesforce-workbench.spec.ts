@@ -87,10 +87,12 @@ const test = base.extend({
       `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(process.env.SF_E2E_TRACE, JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME, keychain: process.env.SF_USE_GENERIC_UNIX_KEYCHAIN ?? null }) + '\\n');
+const { dirname, join } = require('node:path');
+const tracePath = join(dirname(__dirname), 'sf-trace.jsonl');
+fs.appendFileSync(tracePath, JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME, keychain: process.env.SF_USE_GENERIC_UNIX_KEYCHAIN ?? null }) + '\\n');
 const alias = args[args.indexOf('--target-org') + 1] || 'dev';
-const org = { alias, username: alias + '@example.com', orgId: '00D000000000001', instanceUrl: process.env.SF_E2E_URL, isSandbox: alias !== 'org-158', isScratchOrg: false, isScratch: false, accessToken: 'FAKE_PRIVATE_TOKEN', apiVersion: '62.0' };
-const authFile = process.env.SF_E2E_TRACE + '.auth.json';
+const org = { alias, username: alias + '@example.com', orgId: '00D000000000001', instanceUrl: 'http://127.0.0.1:${address.port}', isSandbox: alias !== 'org-158', isScratchOrg: false, isScratch: false, accessToken: 'FAKE_PRIVATE_TOKEN', apiVersion: '62.0' };
+const authFile = tracePath + '.auth.json';
 if (args[0] === 'org' && args[1] === 'login') {
   const loginAlias = args[args.indexOf('--alias') + 1];
   if (loginAlias === 'fail-login') { console.error('FAKE_PRIVATE_TOKEN'); process.exitCode = 1; return; }
@@ -128,8 +130,6 @@ console.log(JSON.stringify({status:process.exitCode || 0, result}));
       await use({
         ZCC_FAKE_PROVIDER: "1",
         PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
-        SF_E2E_URL: `http://127.0.0.1:${address.port}`,
-        SF_E2E_TRACE: join(home, "sf-trace.jsonl"),
       });
     } finally {
       server.closeAllConnections();
