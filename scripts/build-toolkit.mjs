@@ -37,6 +37,17 @@ export function patchCodeAnalyzerProbe(source) {
   return source.replace(probe, 'exec("sf", ["plugins", "inspect", "@salesforce/plugin-code-analyzer", "--json"]');
 }
 
+/**
+ * The SDK runs `sf`, `java` and `python3` with `spawn(..., { shell: false })`, which cannot
+ * start Windows `.cmd` shims. Route that one call through the launcher; POSIX is unchanged.
+ */
+const spawnCall = /const child = spawn\(command, args, \{(\s*)cwd: options\.cwd \?\? context\.cwd,\s*shell: false,/g;
+export function patchToolkitSpawn(source, launcherPath = toPosix(join(pluginRoot, 'scripts/toolkit-windows-launch.mjs'))) {
+  if ([...source.matchAll(spawnCall)].length !== 1) throw Error('Toolkit process spawn contract changed');
+  const patched = source.replace(spawnCall, (_m, space) => `const __zccL = __zccLaunch(command, args); const child = spawn(__zccL.command, __zccL.args, {${space}cwd: options.cwd ?? context.cwd,${space}shell: __zccL.shell, env: __zccL.env, windowsVerbatimArguments: __zccL.verbatim,`);
+  return `import { resolveToolkitLaunch as __zccLaunch } from ${JSON.stringify(launcherPath)};\n${patched}`;
+}
+
 /** Keep the SDK's import.meta.url assets separate from the host's server bundle. */
 export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-runtime')) {
   const manifest = JSON.parse(await readFile(join(pluginRoot, 'vendor/release-manifest.json'), 'utf8'));
@@ -49,7 +60,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
   const catalog = await readFile(join(pluginRoot, 'vendor/catalog.json'));
   if (createHash('sha256').update(catalog).digest('hex') !== manifest.assets.find(a => a.name.endsWith('-catalog.json')).sha256) throw Error('Toolkit catalog integrity mismatch');
   const lockHash = createHash('sha256').update(await readFile(join(pluginRoot, 'package-lock.json'))).digest('hex');
-  const stamp = `${manifest.sourceCommit}:${lockHash}:11`;
+  const stamp = `${manifest.sourceCommit}:${lockHash}:12`;
   if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp && await stat(join(output, 'sdk.mjs')).catch(() => null)) return;
   const stage = `${output}.stage-${randomUUID()}`;
   await mkdir(stage, { recursive: true });
@@ -74,7 +85,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
               // A short name makes oclif query npm before inspecting the local
               // plugin. Offline hosts and private certificate chains then time
               // out even when Code Analyzer is already installed and ready.
-              return { contents: patchCodeAnalyzerProbe(source), loader: 'js' };
+              return { contents: patchToolkitSpawn(patchCodeAnalyzerProbe(source)), loader: 'js' };
             }
             if (kind.negotiate) {
               // Only the Negotiate callback loads this native peer. Route that
