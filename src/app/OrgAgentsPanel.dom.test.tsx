@@ -251,7 +251,8 @@ it('shows a version picker only for agents with several versions, and the last c
   await screen.findByText('Support Agent');
   expect(screen.getByLabelText('Source version for Support_Agent')).toBeTruthy();
   expect(screen.queryByLabelText('Source version for Concierge')).toBeNull();
-  fireEvent.click(screen.getByLabelText('Source version for Support_Agent')); expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['v2', 'v1']);
+  fireEvent.click(screen.getByLabelText('Source version for Support_Agent'));
+  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['v2', 'v1']);
   expect(document.querySelector('time')?.getAttribute('dateTime')).toBe('2026-03-04T10:00:00.000Z');
 });
 
