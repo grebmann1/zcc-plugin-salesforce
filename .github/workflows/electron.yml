@@ -1,6 +1,11 @@
 name: Built Electron integration
 on:
   workflow_dispatch:
+    inputs:
+      grep:
+        description: Optional Playwright test filter for focused reruns
+        required: false
+        type: string
   pull_request:
     paths: ['app.tsx', 'lib/**', 'src/**', 'scripts/**', 'e2e/**', 'package*.json', 'vendor/**']
 jobs:
@@ -25,12 +30,17 @@ jobs:
         working-directory: plugin
       - run: pnpm install --frozen-lockfile
         working-directory: host
-      - run: npm run test:electron -- --grep 'salesforce-view-profiles|Salesforce workbench|Salesforce toolkit|Salesforce hub|Salesforce sidebar|AgentScript Studio sidepanel regression|Studio demo fixes|Ask agent keeps its context header'
+      - run: |
+          grep="${E2E_GREP:-salesforce-view-profiles|Salesforce workbench|Salesforce toolkit|Salesforce hub|Salesforce sidebar|AgentScript Studio sidepanel regression|Studio demo fixes|Ask agent keeps its context header|Agentforce Studio: edit|Agentforce action explorer}"
+          npm run test:electron -- --grep "$grep"
         working-directory: plugin
         env:
           ZCC_HOST_REPO: ${{ github.workspace }}/host
+          ZCC_E2E_SCREENSHOTS: '1'
+          E2E_GREP: ${{ inputs.grep }}
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: electron-failures
+          name: electron-results
           path: host/e2e/.artifacts
+          include-hidden-files: true
