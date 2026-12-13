@@ -23,6 +23,7 @@ describe('parseGenerateInput', () => {
 
 describe('generatedProjectPath', () => {
   it('uses the requested child folder', () => {
+    // The product joins with the platform separator, so build the expectation the same way.
     expect(generatedProjectPath('/tmp/ws', 'Acme')).toBe(join('/tmp/ws', 'Acme'));
     expect(generatedProjectPath('/tmp/ws/', 'Acme')).toBe(join('/tmp/ws', 'Acme'));
     expect(generatedProjectPath('projects', 'Acme')).toBe(join('projects', 'Acme'));
