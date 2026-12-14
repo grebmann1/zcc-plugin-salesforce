@@ -531,3 +531,24 @@ it('retains local copies on explicit reselection and disables bulk controls whil
   expect(button('Clear selection').disabled).toBe(true);
   expect((screen.getByRole('checkbox', { name: rows[0].name }) as HTMLInputElement).disabled).toBe(true);
 });
+
+it('updates one batch copy to the latest library revision on request and discards its local edits', async () => {
+  const { starterScenarios } = await import('../../../lib/scenario-library-contract.js');
+  const rows = starterScenarios();
+  const shared = { scenarios: rows, loading: false, error: '', reload: vi.fn(), save: vi.fn(), remove: vi.fn(), onManage: vi.fn() };
+  const { call, props, view } = setup({ scenarioLibrary: shared }, { 'studio.simulations.start': () => ({ ok: false, error: 'Test stop' }) });
+  await screen.findByText('3 of 3 scenarios · 3 selected');
+  fireEvent.change(screen.getByLabelText('Scenario 1 goal'), { target: { value: 'Local batch goal' } });
+  expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
+  view.rerender(<SimulationsView {...props} scenarioLibrary={{ ...shared, scenarios: rows.map(row => ({ ...row, revision: 2, goal: 'Updated library goal' })) }} />);
+  expect((screen.getByLabelText('Scenario 1 goal') as HTMLTextAreaElement).value).toBe('Local batch goal');
+  fireEvent.click(screen.getByRole('button', { name: 'Update to revision 2' }));
+  expect((screen.getByLabelText('Scenario 1 goal') as HTMLTextAreaElement).value).toBe('Updated library goal');
+  expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
+  fireEvent.click(button('Run 3 conversations'));
+  await screen.findByText('Test stop');
+  expect(calls(call, 'studio.simulations.start')[0].scenarios[0]).toMatchObject({ goal: 'Updated library goal', origin: { revision: 2 } });
+  expect(calls(call, 'studio.simulations.start')[0].scenarios[1]).toMatchObject({ origin: { revision: 1 } });
+  view.rerender(<SimulationsView {...props} scenarioLibrary={{ ...shared, scenarios: rows.slice(1) }} />);
+  expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
+});
