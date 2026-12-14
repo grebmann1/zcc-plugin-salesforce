@@ -1,4 +1,5 @@
 import { selectSalesforceSection } from './fixtures/salesforce-navigation.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, cpSync, symlinkSync } from 'node:fs';
 import { dirname, join, delimiter } from 'node:path';
@@ -143,7 +144,7 @@ const test = base.extend({
       }
     `);
     const bin = join(home, 'bin'); mkdirSync(bin);
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const fs = require('node:fs');
 const path = require('node:path');

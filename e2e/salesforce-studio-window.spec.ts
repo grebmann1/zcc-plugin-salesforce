@@ -1,4 +1,5 @@
 import { selectPicklistValue, expectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { selectSalesforceSection } from './fixtures/salesforce-navigation.js';
 import { openThreadToolLauncher } from './fixtures/thread-tool-panel.js';
 import { createServer } from 'node:http';
@@ -25,7 +26,7 @@ const test = base.extend({
     const address = server.address() as { port: number };
     const bin = join(home, 'bin');
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const orgs = ['studio', 'second'].map((alias, i) => ({ alias, username: alias + '@example.com', orgId: '00D00000000000' + (i + 1), instanceUrl: process.env.SF_E2E_URL, isSandbox: true, isScratchOrg: false, apiVersion: '62.0' }));
 const target = args[args.indexOf('--target-org') + 1];
