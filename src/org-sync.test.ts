@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { OrgSyncService, agentReferences, agentVersion, bareVersions, componentName, localLocator, manifest, newestVersions, packageDirectories, renameBundle, retrieveBatches } from '../lib/org-sync.js';
 import { registerOrgSync } from '../lib/org-sync-rpc.js';
 import type { ExecSfOptions, PublicOrgView } from '../lib/types.js';
@@ -533,5 +534,56 @@ describe('fetch latest RPCs', () => {
     expect(await call('sync.apply', { jobId: 'j', written: 1 })).toMatchObject({ ok: true, data: { state: 'applied', written: 1 } });
     expect(await call('sync.cancel', { jobId: 7 })).toEqual({ ok: true });
     expect(service.cancel).toHaveBeenCalledWith('/project', '');
+  });
+});
+
+describe('package-directory containment with differently spelled project roots', () => {
+  const layout = (root: string) => {
+    put(root, 'sfdx-project.json', JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }] }));
+    put(root, `${D}/classes/A.cls`, '');
+  };
+  /** The 8.3 spelling of a path, or the path itself when the volume has no short names. */
+  const shortName = (path: string) => execFileSync('cmd', ['/c', `for %I in ("${path}") do @echo %~sI`], { windowsVerbatimArguments: true }).toString().trim();
+
+  it.runIf(process.platform === 'win32')('accepts a project root given as an 8.3 short path', async () => {
+    const root = temp('sf-sync-long-folder-name-');
+    layout(root);
+    const short = shortName(root);
+    if (short.toLowerCase() === root.toLowerCase()) return; // 8.3 names are disabled on this volume
+    expect(await localLocator(short).then(locate => locate(['classes/A.cls']))).toBe(join(realpathSync.native(root), D));
+    // The locator's JS-realpath spelling of a short root is what a caller such as the hub project list may hold.
+    expect(await localLocator(realpathSync(short)).then(locate => locate(['classes/A.cls']))).toBe(join(realpathSync.native(root), D));
+  });
+
+  it.runIf(process.platform === 'win32')('accepts a project root that differs only in case', async () => {
+    const root = realpathSync.native(temp());
+    layout(root);
+    const locate = await localLocator(root.toUpperCase());
+    expect(locate(['classes/A.cls'])).toBe(join(root, D));
+  });
+
+  it('still refuses a package directory that escapes with ..', async () => {
+    const parent = temp();
+    const root = join(parent, 'project');
+    put(parent, 'outside/classes/B.cls', '');
+    put(root, 'sfdx-project.json', JSON.stringify({ packageDirectories: [{ path: '../outside' }] }));
+    await expect(localLocator(root)).rejects.toThrow('outside this project');
+  });
+
+  it('still refuses a package directory that is a link to another folder', async () => {
+    const root = temp();
+    const outside = temp();
+    put(outside, 'classes/B.cls', '');
+    put(root, 'sfdx-project.json', JSON.stringify({ packageDirectories: [{ path: 'linked' }] }));
+    symlinkSync(outside, join(root, 'linked'), 'junction');
+    await expect(localLocator(root)).rejects.toThrow('outside this project');
+  });
+
+  it('does not treat a sibling folder that shares the project name as inside it', async () => {
+    const parent = temp();
+    const root = join(parent, 'app');
+    put(parent, 'app-other/classes/B.cls', '');
+    put(root, 'sfdx-project.json', JSON.stringify({ packageDirectories: [{ path: '../app-other' }] }));
+    await expect(localLocator(root)).rejects.toThrow('outside this project');
   });
 });

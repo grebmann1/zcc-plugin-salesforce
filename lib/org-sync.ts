@@ -87,7 +87,9 @@ const iso = (value: unknown) => {
 };
 const posix = (root: string, path: string) => relative(root, path).split(sep).join('/');
 const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message.slice(0, 400) : fallback;
-const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
+/** Windows paths compare case-insensitively; both arguments must already be real (canonical) paths. */
+const fold = (path: string) => process.platform === 'win32' ? path.toLowerCase() : path;
+const inside = (root: string, path: string) => fold(path) === fold(root) || fold(path).startsWith(fold(root) + sep);
 
 async function readOptional(path: string): Promise<Buffer | null> {
   try {
@@ -462,7 +464,7 @@ export class OrgSyncService {
       const base = locate(parts.map(part => part.rest)) ?? target;
       for (const { source, rest } of parts) {
         const destination = resolve(base, rest);
-        if (!destination.startsWith(job.root + sep)) continue;
+        if (!inside(job.root, destination) || destination === job.root) continue;
         const path = posix(job.root, destination);
         // An unreadable local file (a symlink) is a conflict; apply refuses to write through it.
         const [org, current] = await Promise.all([readFile(source), readOptional(destination).catch(() => undefined)]);
@@ -627,7 +629,9 @@ async function locallyChanged(root: string, mark: Mark): Promise<boolean> {
  * the first package-directory file ending in one of them, default package first. Type-agnostic, so new metadata
  * types need no folder table.
  */
-export async function localLocator(root: string): Promise<(rests: string[]) => string | undefined> {
+export async function localLocator(projectRoot: string): Promise<(rests: string[]) => string | undefined> {
+  // Same realpath as the package directories below: a short (8.3) or differently spelled root must compare equal.
+  const root = await realpath(projectRoot);
   const byName = new Map<string, string[]>();
   let entries = 0;
   const walk = async (dir: string, depth: number): Promise<void> => {
