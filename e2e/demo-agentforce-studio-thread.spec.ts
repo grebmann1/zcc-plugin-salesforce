@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, cpSync, symlinkSync } from 'node:fs';
 import { dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,7 +143,7 @@ const test = base.extend({
       }
     `);
     const bin = join(home, 'bin'); mkdirSync(bin);
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const fs = require('node:fs');
 const path = require('node:path');
