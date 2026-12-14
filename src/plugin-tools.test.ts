@@ -844,6 +844,20 @@ describe('salesforce family tools', () => {
     await expect(harness.callRpc('agentPreview.start', { apiName: 'PublishedBot' })).resolves.toMatchObject({ code: 'refused', error: expect.stringContaining('Live runs real actions, so it needs approval in a thread') });
   });
 
+  it('tells a live preview whose approval prompt cannot be shown apart from a headless call', async () => {
+    const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p1', name: 'DX', path: PROJ }] });
+    await createSalesforcePlugin(zcc, mockDeps());
+    harness.setSettings({ defaultOrg: 'dev', projectRoot: PROJ });
+    const agent = harness.agentTools.find((row) => row.name === 'sf_agent')!;
+    // No thread: genuinely headless.
+    await expect(agent.execute({ action: 'preview.start', apiName: 'PublishedBot' }, { ...ctx, threadId: '' })).resolves.toMatchObject({ code: 'refused', error: expect.stringContaining('needs approval in a thread') });
+    // A thread, but the host cannot show the prompt: still refused, with its own text.
+    zcc.ui.requestInput = async () => { throw new Error('interaction channel closed'); };
+    const result = await agent.execute({ action: 'preview.start', apiName: 'PublishedBot' }, ctx);
+    expect(result).toMatchObject({ ok: false, code: 'refused', error: expect.stringContaining('approval prompt') });
+    expect((result as { error: string }).error).not.toContain('needs approval in a thread');
+  });
+
   it('gates activate on eval evidence and still confirms untested intent', async () => {
     const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p1', name: 'DX', path: PROJ }] });
     await createSalesforcePlugin(zcc, mockDeps());
