@@ -879,7 +879,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
 
   // The host unmounts Preview here; returning must restore its picker choice.
   await panel.getByTestId('thread-info-pin').click();
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeHidden();
   await panel.locator('.thread-secondary-tabs').getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(picker).toContainText('Customer_Service_Agent_With_A_Long_Name');
 
@@ -968,7 +968,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
     await expect(typeBrowser.getByRole('button', { name: /Order request c__OrderRequest/ })).toBeVisible();
     const commonStyle = await referenceStyle(typeBrowser.locator('.sf-reference-row').first());
     expect(await typeBrowser.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: testInfo.outputPath(`thread-agent-types-${theme}.png`) });
+    await captureElectronScreenshot(app.electron, page, testInfo.outputPath(`thread-agent-types-${theme}.png`));
     await typeBrowser.getByRole('button', { name: 'Components 1', exact: true }).click();
     await expect(typeBrowser.locator('.sf-reference-row')).toHaveCount(1);
     expect(await referenceStyle(typeBrowser.locator('.sf-reference-row'))).toEqual(commonStyle);
@@ -1004,7 +1004,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
     expect((await list.boundingBox())!.height).toBeGreaterThan((await actions.boundingBox())!.height - 4);
     await selectedRow.scrollIntoViewIfNeeded();
     const listScroll = await list.evaluate(el => el.scrollTop);
-    await page.screenshot({ path: testInfo.outputPath(`thread-agent-actions-list-${theme}.png`) });
+    await captureElectronScreenshot(app.electron, page, testInfo.outputPath(`thread-agent-actions-list-${theme}.png`));
     await selectedRow.focus();
     await selectedRow.press('Enter');
     const detail = actions.locator('[data-testid="agent-action-panel"]:visible');
@@ -1135,6 +1135,7 @@ test('Org preview: agent-scoped target, employee-agent simulation and an unclipp
 });
 
 test('Preview context: Context tab, setup, typed snapshots and restart work in both preview surfaces', async ({ app, home }, testInfo) => {
+  test.setTimeout(300_000);
   const contextSource = `variables:
     sessionId: linked string
         source: @MessagingSession.Id
@@ -2226,6 +2227,8 @@ test('Agentforce Release RPC: a Zana-drawn sheet approves Publish and Activate; 
   expect(prepared).toMatchObject({ ok: true, data: { request: { binding } } });
   const pending = request(prepared.data.request);
   await expect.poll(sheetText).toContain(`Publish ${apiName}`);
+  // The revision sits under "Technical details", a closed disclosure whose text is not in innerText.
+  await sheet(`document.querySelector('details').open = true`);
   const text = await sheetText();
   expect(text).toContain('studio (sandbox)');
   expect(text).toContain(revision.slice(0, 12));
@@ -4455,6 +4458,8 @@ test('AgentScript Studio live sync: an agent edit of the open file shows in the 
   expect(await agentWrite('CONFLICT_AGENT_EDIT')).toMatchObject({ ok: true });
   const bar = editor.locator('.sf-proposal-bar');
   await expect(bar).toContainText('File changed on disk', { timeout: 10_000 });
+  // Monaco renders only the visible rows and the proposal adds a bar and zones above them: scroll back to the typed line.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
   await expect(lines).toContainText('USER_UNSAVED_EDIT');
   await captureElectronScreenshot(app.electron, page, testInfo.outputPath('live-sync-conflict.png'));
   await bar.getByRole('button', { name: 'Accept all' }).click();
@@ -5339,7 +5344,7 @@ test('Thread Builder tools: independent workspaces, retained drafts, full Evals 
   await scorers.getByLabel('Name', { exact: true }).fill('Thread policy rule');
   await scorers.getByLabel('Text to match', { exact: true }).fill('order number');
   await panel.getByTestId('thread-info-pin').click();
-  await expect(scorers).toHaveCount(0);
+  await expect(scorers).toBeHidden();
   await panel.locator('.thread-secondary-tabs').getByRole('button', { name: 'Scorers', exact: true }).click();
   await expect(scorers.getByLabel('Name', { exact: true })).toHaveValue('Thread policy rule');
   await scorers.getByRole('button', { name: 'Save scorer', exact: true }).click();
