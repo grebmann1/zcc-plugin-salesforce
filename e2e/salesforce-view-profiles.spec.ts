@@ -1,5 +1,6 @@
 import { AGENT_SCRIPT_EXAMPLES } from '../plugins/salesforce/lib/agent-script-model.js';
 import { selectPicklistValue } from './fixtures/picklist.js';
+import { evidenceScreenshot } from './fixtures/evidence-screenshot.js';
 import { selectTitlebarControl } from './fixtures/titlebar-controls.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
@@ -256,7 +257,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   await expect(details.getByText('Room 3')).toBeVisible();
   await expect(details.getByRole('link', { name: 'Join meeting' })).toHaveAttribute('href', 'https://meet.google.com/fixture');
   await expect(details.getByRole('link', { name: 'Open in Google Calendar' })).toHaveAttribute('href', /calendar\/event\?eid=fixture$/);
-  await page.screenshot({ path: testInfo.outputPath('calendar-event-details.png'), animations: 'disabled' });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('calendar-event-details.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await expect(planning).toBeFocused();
@@ -275,7 +276,7 @@ test('Sales opens its cockpit in Basic and combines Google and CRM into one agen
   await expect(timeline.getByRole('button', { name: /Renewal call · Salesforce/ })).toBeVisible();
   const closes = page.getByRole('region', { name: 'Upcoming closes' });
   await expect(closes.getByRole('button', { name: /License renewal/ })).toBeVisible();
-  await page.locator('.sf-sales-cockpit').screenshot({ path: testInfo.outputPath('unified-sales-cockpit.png'), animations: 'disabled' });
+  await evidenceScreenshot(page.locator('.sf-sales-cockpit'), { path: testInfo.outputPath('unified-sales-cockpit.png'), animations: 'disabled' });
   await selectPicklistValue(calendar.getByRole('button', { name: 'Calendar source' }), { label: 'Google Calendar off' });
   await expect(timeline.getByRole('button', { name: /Calendar planning/ })).toHaveCount(0);
   await timeline.getByRole('button', { name: /Renewal call · Salesforce/ }).click();
@@ -473,7 +474,7 @@ test('Sales canvas moves, overlaps and resizes responsive cards across reloads',
   await expect.poll(() => geometry(agenda)).toEqual(resized);
   await page.getByRole('button', { name: 'Reset layout' }).click();
   await expect.poll(() => geometry(agenda)).toEqual(originalAgenda);
-  await page.locator('.sf-sales-cockpit').screenshot({ path: testInfo.outputPath('freeform-sales-canvas.png'), animations: 'disabled' });
+  await evidenceScreenshot(page.locator('.sf-sales-cockpit'), { path: testInfo.outputPath('freeform-sales-canvas.png'), animations: 'disabled' });
 });
 
 async function sendRecordDraft(page: Page, panel: string, record: string, subject: string) {
@@ -664,7 +665,7 @@ test.skip('Support and Salesforce FDE open with the same canvas and agenda contr
     await expect(agenda.getByRole('region', { name: 'Day agenda list' })).toBeVisible();
     await page.getByRole('button', { name: 'Reset layout' }).click();
     await expect(agenda.getByRole('region', { name: 'Day timeline' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(view.toLowerCase().replaceAll(' ', '-') + '.png') });
+    await evidenceScreenshot(page, { path: testInfo.outputPath(view.toLowerCase().replaceAll(' ', '-') + '.png') });
     if (view === 'Salesforce FDE') {
       await canvas.getByRole('button', { name: /Open deployments/ }).click();
       await expect(page).toHaveURL(/salesforce\/fde\/deployments$/);
@@ -710,7 +711,7 @@ test.skip('a personal FDE view composes the Sales layout with project tools and 
   await draft.getByRole('checkbox', { name: 'Show Today in Basic', exact: true }).uncheck();
   await draft.getByRole('checkbox', { name: 'Show Pipeline in Basic', exact: true }).check();
   await draft.getByRole('tabpanel', { name: 'Basic', exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath('basic-page-editor.png') });
+  await evidenceScreenshot(page, { path: test.info().outputPath('basic-page-editor.png') });
   await draft.getByRole('tab', { name: 'Advanced', exact: true }).click();
   await selectPicklistValue(draft.getByRole('button', { name: 'Sales connection' }), { label: 'second' });
   await draft.getByRole('button', { name: 'Create view' }).click();
@@ -755,7 +756,7 @@ test.skip('a personal FDE view composes the Sales layout with project tools and 
   await expect(sidebar.getByRole('navigation', { name: 'Recent conversations' })).toBeVisible();
   const deal = page.locator('.sf-sales-content').getByRole('button', { name: /Redwood expansion/ });
   await expect(deal).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('salesforce-basic.png') });
+  await evidenceScreenshot(page, { path: test.info().outputPath('salesforce-basic.png') });
   await deal.click();
   await expect(page.getByRole('heading', { name: 'Redwood expansion', exact: true })).toBeVisible();
   await expect(page.getByTestId('basic-ui-unsupported')).toHaveCount(0);

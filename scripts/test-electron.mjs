@@ -19,7 +19,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { prepareReleaseFixture } from ${JSON.stringify(join(root, 'scripts/release-fixture.mjs'))};
+import { prepareReleaseFixture, installWithLockRetry } from ${JSON.stringify(join(root, 'scripts/release-fixture.mjs'))};
 const exec = promisify(execFile);
 export { expect, launchApp };
 export const test = base.extend({ app: async ({ app, home, launchEnv }, use) => {
@@ -27,7 +27,7 @@ export const test = base.extend({ app: async ({ app, home, launchEnv }, use) => 
   const source = custom && existsSync(custom) ? custom : ${JSON.stringify(join(root, 'dist/plugin'))};
   const folder = await prepareReleaseFixture(home, source);
   await app.window.evaluate(() => window.cc.config.set({ pluginFolderInstallEnabled: true }));
-  const install = cwd => exec(process.execPath, [${JSON.stringify(join(host, 'packages/cli/dist/bin/zcc'))}, 'plugin', 'install', '.'], {
+  const install = cwd => installWithLockRetry(() => exec(process.execPath, [${JSON.stringify(join(host, 'packages/cli/dist/bin/zcc'))}, 'plugin', 'install', '.'], {
     cwd, timeout: 150000, maxBuffer: 2 * 1024 * 1024,
     env: { ...process.env, HOME: home, ZCC_DATA_DIR: join(home, '.zcc'), ZCC_SERVER_URL: new URL(app.window.url()).origin,
       ZCC_SESSION_ID: undefined, ZCC_SESSION_TOKEN: undefined, ZCC_SKIP_PLUGIN_NPM: '1', npm_config_registry: 'https://registry.npmjs.org/' }
