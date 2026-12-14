@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakePluginHost } from '@zana-ai/zcc-plugin-sdk/testing';
@@ -72,14 +72,17 @@ function mockDeps(kind: 'sandbox' | 'production' = 'sandbox', rest?: (req: Sales
 
 describe('salesforce plugin contract', () => {
   it('authorizes Save as against registered project roots and validates its inputs', async () => {
-    const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p', name: 'Project', path: '/project' }] });
+    // The fake fs has no realpath normalisation, so the root must already be in the platform's own form
+    // (on win32 `/project` would become `C:\project`, which never matches the posix-style prefix).
+    const projectRoot = resolve('/project');
+    const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p', name: 'Project', path: projectRoot }] });
     const deps = mockDeps();
-    deps.stat = path => path === '/project' ? 'dir' : 'missing';
+    deps.stat = path => path === projectRoot ? 'dir' : 'missing';
     const create = vi.fn(); deps.createFile = create;
     await createSalesforcePlugin(zcc, deps);
     await expect(harness.callRpc('agentFiles.create', { projectId: 'p', path: 'Copy.agent', content: 'draft', projectRoot: '/untrusted' })).resolves.toMatchObject({ ok: true, file: { path: 'Copy.agent' } });
     expect(harness.published).toContainEqual({ event: STUDIO_CHANGED_CHANNEL, payload: { projectId: 'p', path: 'Copy.agent', kind: 'files' } });
-    expect(create).toHaveBeenCalledWith('/project/Copy.agent', 'draft');
+    expect(create).toHaveBeenCalledWith(join(projectRoot, 'Copy.agent'), 'draft');
     create.mockClear();
     for (const args of [
       { projectId: 'missing', path: 'Copy.agent', content: 'draft' },
@@ -368,7 +371,8 @@ describe('salesforce plugin behavior', () => {
 
   it('connects only a registered project and persists its target after CLI configuration succeeds', async () => {
     const setProjectIcon = vi.fn();
-    const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', setProjectIcon, listProjects: async () => [{ id: 'p1', name: 'DX project', path: '/tmp/dx' }] });
+    const dxRoot = resolve('/tmp/dx'); // platform-correct root: the identity fake realpath keeps it as given
+    const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', setProjectIcon, listProjects: async () => [{ id: 'p1', name: 'DX project', path: dxRoot }] });
     const deps = mockDeps();
     const original = deps.execSf;
     const configure = vi.fn<SalesforceDeps['execSf']>(async () => ({ code: 0, stdout: '{"status":0}', stderr: '' }));
@@ -378,7 +382,7 @@ describe('salesforce plugin behavior', () => {
     await expect(harness.callRpc('project.connect', { selectedAlias: 'dev' })).resolves.toMatchObject({ ok: false });
     expect(configure).not.toHaveBeenCalled();
     await expect(harness.callRpc('project.connect', { projectId: 'p1', projectRoot: '/untrusted', selectedAlias: 'dev' })).resolves.toEqual({ ok: true });
-    expect(configure).toHaveBeenCalledWith(['config', 'set', 'target-org=dev', '--json'], { cwd: '/tmp/dx', timeoutMs: 30_000 });
+    expect(configure).toHaveBeenCalledWith(['config', 'set', 'target-org=dev', '--json'], { cwd: dxRoot, timeoutMs: 30_000 });
     expect(await zcc.storage.kv.get('sf:project:p1:org')).toBe('dev');
     expect(setProjectIcon).toHaveBeenCalledWith({ projectId: 'p1', icon: 'Cloud' });
     await zcc.storage.kv.set('sf:project:p1:org', 'previous');
