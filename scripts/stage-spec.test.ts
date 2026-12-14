@@ -38,3 +38,10 @@ describe('stageSpecSource', () => {
     }
   });
 });
+
+describe('stageSpecSource evidence screenshots', () => {
+  it('points the evidence helper at the plugin fixture, not the host fixtures', () => {
+    const out = stageSpecSource("import { evidenceScreenshot } from './fixtures/evidence-screenshot.js';", root, host);
+    expect(out).toContain("'C:/play grounds/2026-12-12 plugin/repo/e2e/fixtures/evidence-screenshot.ts'");
+  });
+});

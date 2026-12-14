@@ -17,3 +17,34 @@ it('copies the compiled runtime and assets into the isolated profile', async () 
     expect(await readFile(join(folder, 'assets', 'app.js'), 'utf8')).toBe('export default {};');
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+// @ts-expect-error The standalone Node fixture intentionally needs no compiler.
+import { installWithLockRetry, isTransientLock } from './release-fixture.mjs';
+const lock = () => Object.assign(Error('Command failed: zcc plugin install .'), { stderr: 'error: Cannot read directory "../../..": The process cannot access the file because it is being used by another process.' });
+const noWait = { sleep: async () => {}, delayMs: 0 };
+
+it('recognises a Windows file lock but not an ordinary build failure', () => {
+  expect(isTransientLock(lock())).toBe(true);
+  expect(isTransientLock(Object.assign(Error('x'), { code: 'EBUSY' }))).toBe(true);
+  expect(isTransientLock(Error('Could not resolve "./missing"'))).toBe(false);
+  expect(isTransientLock(undefined)).toBe(false);
+});
+
+it('retries a transient lock and then succeeds', async () => {
+  let calls = 0;
+  const result = await installWithLockRetry(async () => { if (++calls < 3) throw lock(); return 'installed'; }, noWait);
+  expect(result).toBe('installed');
+  expect(calls).toBe(3);
+});
+
+it('gives up after the attempt limit and rethrows the last lock error', async () => {
+  let calls = 0;
+  await expect(installWithLockRetry(async () => { calls++; throw lock(); }, { ...noWait, attempts: 2 })).rejects.toThrow('Command failed');
+  expect(calls).toBe(2);
+});
+
+it('does not retry a real failure', async () => {
+  let calls = 0;
+  await expect(installWithLockRetry(async () => { calls++; throw Error('Plugin preparation failed: syntax error'); }, noWait)).rejects.toThrow('syntax error');
+  expect(calls).toBe(1);
+});
