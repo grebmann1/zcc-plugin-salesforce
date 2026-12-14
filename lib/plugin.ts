@@ -131,6 +131,7 @@ import {
   type AgentScriptDialect,
   type DoctorReport,
   type EnvelopeKind,
+  type GuardrailDecision,
   type PluginSettingsValues,
   type PublicOrgView,
   type ResolvedOrg,
@@ -251,7 +252,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     if (mediated.approved) return;
     throw new Error(mediated.reason === 'headless'
       ? `${org.alias} is a ${org.kind} org. Start this run beside a thread to approve it, or pick a sandbox.`
-      : `Operator ${mediated.reason} the ${verb.toLowerCase()} run.`);
+      : operatorRefusal(mediated.reason, `the ${verb.toLowerCase()} run`));
   };
   const lab = new AgentforceLab({
     transport: labTransport,
@@ -826,7 +827,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     if (!parsed.ok) return { ok: false, error: parsed.error };
     const ctx = { projectId: contexts.current()?.projectId ?? '', threadId: rpcString(args, 'threadId'), signal: new AbortController().signal };
     const { org, mediated } = await mediateOrgRead(ctx, sdk, 'Run a query and display its result', parsed.plan.envelope);
-    if (!mediated.approved) return { ok: false, code: 'refused', error: `Operator ${mediated.reason} query.` };
+    if (!mediated.approved) return { ok: false, code: 'refused', error: operatorRefusal(mediated.reason, `query`) };
     const result = await explorer.query({ soql: applyLimit(parsed.plan.query!, Math.min(parsed.plan.limit, 200)), useToolingApi: row.useToolingApi === true, includeDeleted: parsed.plan.allRows });
     if (!result.ok) return result;
     const resultId = queryResults.put(ctx.projectId, org.orgId, result);
@@ -872,7 +873,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
         // A Preview the agent drives through the panel spends model capacity, like sf_agent preview.start.
         const compute = COMPUTE_ACTIONS.has(action) || (action === 'ui.command' && (data.command === 'preview.start' || data.command === 'preview.send'));
         const { mediated } = await mediateOrgRead(ctx, sdk, `Salesforce ${action}`, compute ? 'org.compute' : undefined);
-        if (!mediated.approved) return { ok: false, code: 'refused', error: `Operator ${mediated.reason} ${action}.` };
+        if (!mediated.approved) return { ok: false, code: 'refused', error: operatorRefusal(mediated.reason, `${action}`) };
       }
       if (action === 'suites.compare') data.compare = true;
       // ui.command names the thread that sent it, so the Studio can show who it follows.
@@ -1172,7 +1173,7 @@ async function confirmEnvelope(
   zcc: ZccPluginApi,
   envelope: SafetyEnvelope,
   threadId: string
-): Promise<{ approved: boolean; reason: 'submitted' | 'cancelled' | 'headless' | 'denied' }> {
+): Promise<GuardrailDecision> {
   if (!threadId) return { approved: false, reason: 'headless' };
   let result: PluginInteractionResult;
   try {
@@ -1191,12 +1192,20 @@ async function confirmEnvelope(
       }
     });
   } catch {
-    return { approved: false, reason: 'headless' };
+    // The host could not show the prompt (not the same as having no thread); still refuses.
+    return { approved: false, reason: 'unavailable' };
   }
   if (result.outcome !== 'submitted') return { approved: false, reason: 'cancelled' };
   const value = result.value;
   const approved = Boolean(value && typeof value === 'object' && 'approved' in value && value.approved === true);
   return approved ? { approved: true, reason: 'submitted' } : { approved: false, reason: 'denied' };
+}
+
+/** Refusal text for a prompt that was not approved; an unshown prompt is not an operator decision. */
+function operatorRefusal(reason: GuardrailDecision['reason'], action: string): string {
+  return reason === 'unavailable'
+    ? `The approval prompt for ${action} could not be shown. Reload the thread and retry.`
+    : `Operator ${reason} ${action}.`;
 }
 
 function fail(code: string, error: string): ToolResult {
@@ -1220,7 +1229,7 @@ async function runSoql(
         orgKind: org.kind,
         summary: `Describe global sObjects on ${org.alias} (${org.kind})`
       }, ctx.threadId);
-      if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} schema.search.`);
+      if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `schema.search`));
       const { response } = await sdk.request('/sobjects', { method: 'GET' });
       if (response.status >= 400) return fail('api_error', compactError(response.status, response.json, response.text));
       const sobjects = Array.isArray((response.json as { sobjects?: unknown })?.sobjects)
@@ -1237,7 +1246,7 @@ async function runSoql(
         orgKind: org.kind,
         summary: `Describe ${parsed.plan.sobject} on ${org.alias} (${org.kind})`
       }, ctx.threadId);
-      if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} schema.describe.`);
+      if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `schema.describe`));
       const { response } = await sdk.request(`/sobjects/${parsed.plan.sobject}/describe`, { method: 'GET' });
       if (response.status >= 400) return fail('api_error', compactError(response.status, response.json, response.text));
       const describe = response.json as { name?: string; fields?: Array<{ name?: string; type?: string; label?: string }> };
@@ -1279,7 +1288,7 @@ async function runSoql(
       fingerprint: fingerprint(query),
       preview: query.slice(0, 400)
     }, ctx.threadId);
-    if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} ${parsed.plan.action}.`);
+    if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `${parsed.plan.action}`));
     const { response } = await sdk.request(parsed.plan.allRows ? '/queryAll' : '/query', {
       method: 'GET',
       query: { q: query }
@@ -1339,7 +1348,7 @@ async function runApex(
         orgKind: org.kind,
         summary: `Run Apex tests ${parsed.plan.className} on ${org.alias} (${org.kind})`
       }, ctx.threadId);
-      if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} test.run.`);
+      if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `test.run`));
       const { response } = await sdk.request('/tooling/runTestsSynchronous', {
         method: 'POST',
         body: {
@@ -1373,7 +1382,7 @@ async function runApex(
         orgKind: org.kind,
         summary: `Fetch Apex logs on ${org.alias} (${org.kind})`
       }, ctx.threadId);
-      if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} logs.fetch.`);
+      if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `logs.fetch`));
       const { response } = await sdk.request('/tooling/query', { method: 'GET', query: { q: soql } });
       if (response.status >= 400) return fail('api_error', compactError(response.status, response.json, response.text));
       const records = ((response.json as { records?: Array<{ Id?: string }> }).records ?? []).slice(0, parsed.plan.limit);
@@ -1405,7 +1414,7 @@ async function runApex(
       fingerprint: fingerprint(`${org.orgId}:${body}`),
       preview: body.slice(0, 400)
     }, ctx.threadId);
-    if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} anon.run.`);
+    if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `anon.run`));
     const { response } = await sdk.request('/tooling/executeAnonymous/', {
       method: 'GET',
       query: { anonymousBody: body }
@@ -1590,7 +1599,7 @@ async function runAgentLocal(
   if (!mediated.approved) {
     return fail('refused', mediated.reason === 'headless'
       ? `${org.alias} is a ${org.kind} org. Compile beside a thread to approve sf agent validate, or pick a sandbox.`
-      : `Operator ${mediated.reason} compile.`);
+      : operatorRefusal(mediated.reason, `compile`));
   }
   const result = await sdk.execSf(validateArgs(apiName, org.alias), agentCliOpts(loaded.projectRoot));
   const parsedCli = parseSfJson(result.stdout);
@@ -1770,7 +1779,7 @@ async function runOpenInBuilder(
     if (!mediated.approved) {
       return fail('refused', mediated.reason === 'headless'
         ? `${org.alias} is a ${org.kind} org. Open it beside a thread to approve, or pick a sandbox.`
-        : `Operator ${mediated.reason} opening Agentforce Builder.`);
+        : operatorRefusal(mediated.reason, `opening Agentforce Builder`));
     }
     const opts = agentCliOpts(loaded.projectRoot);
     const builderPath = await builderProjectPath(sdk, org.alias, apiName, opts);
@@ -1850,7 +1859,7 @@ async function runAgentPreview(
   const label = resolved.identity?.apiName ?? plan.sessionId ?? '';
   const live = plan.live || resolved.identity?.flag === 'api-name';
   // Ending only closes the session and runs no actions, so it needs no approval. Start and send spend model capacity.
-  const { org, mediated } = startedByUser ? { org: await sdk.connect(), mediated: { approved: true, reason: 'submitted' } } : await mediateOrgRead(
+  const { org, mediated } = startedByUser ? { org: await sdk.connect(), mediated: { approved: true, reason: 'submitted' as const } } : await mediateOrgRead(
     ctx,
     sdk,
     (connected) => `${live ? 'Live ' : ''}${plan.action} ${label} on ${connected.alias} (${connected.kind})`,
@@ -1859,7 +1868,7 @@ async function runAgentPreview(
   );
   if (!mediated.approved) {
     return fail('refused', mediated.reason !== 'headless'
-      ? `Operator ${mediated.reason} ${plan.action}.`
+      ? operatorRefusal(mediated.reason, `${plan.action}`)
       : live
         ? 'Live runs real actions, so it needs approval in a thread. Open this agent beside a thread to run Live, or use Simulate.'
         : `${org.alias} is not a known sandbox. Preview it beside a thread to approve, or pick a sandbox.`);
@@ -1979,7 +1988,7 @@ async function runEvalSpecFile(
 ,
     'org.compute'
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} eval.run.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `eval.run`));
   const result = await sdk.execSf(runEvalArgs(specFile, org.alias), agentCliOpts(spec.cwd));
   const parsedCli = parseSfJson(result.stdout);
   if (result.code !== 0 || parsedCli.status !== 0) {
@@ -2025,7 +2034,7 @@ async function runAgentEvalDefinition(
 ,
     'org.compute'
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} eval.run.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `eval.run`));
   const created = await sdk.request(EVAL_RUNS_PATH, {
     method: 'POST',
     body: { aiEvaluationDefinitionName: definition },
@@ -2101,7 +2110,7 @@ async function runAgentList(
     sdk,
     (org) => `lifecycle.list BotVersion on ${org.alias} (${org.kind})`
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} lifecycle.list.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `lifecycle.list`));
   const { response } = await sdk.request('/query', { method: 'GET', query: { q: BOT_VERSION_SOQL } });
   if (response.status >= 400) return fail('api_error', compactError(response.status, response.json, response.text));
   const records = ((response.json as { records?: unknown[] })?.records ?? []).slice(0, 25);
@@ -2130,7 +2139,7 @@ async function runAgentPublish(
     'agent.publish',
     { preview: apiName }
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} lifecycle.publish.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `lifecycle.publish`));
   const result = await sdk.execSf(publishArgs(apiName, org.alias), agentCliOpts(loaded.projectRoot));
   const parsedCli = parseSfJson(result.stdout);
   if (result.code !== 0 || parsedCli.status !== 0) {
@@ -2176,7 +2185,7 @@ async function runAgentActivate(
     'agent.activate',
     { preview: apiName || botVersionId }
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} lifecycle.activate.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `lifecycle.activate`));
   const result = await sdk.execSf(
     activateArgs(apiName || botVersionId, org.alias, plan.versionNumber),
     agentCliOpts(dxProjectRoot(snapshot, deps))
@@ -2217,7 +2226,7 @@ async function runAgentDeactivate(
     'agent.deactivate',
     { preview: apiName }
   );
-  if (!mediated.approved) return fail('refused', `Operator ${mediated.reason} lifecycle.deactivate.`);
+  if (!mediated.approved) return fail('refused', operatorRefusal(mediated.reason, `lifecycle.deactivate`));
   const result = await sdk.execSf(deactivateArgs(apiName, org.alias), agentCliOpts(dxProjectRoot(snapshot, deps)));
   const parsedCli = parseSfJson(result.stdout);
   if (result.code !== 0 || parsedCli.status !== 0) {

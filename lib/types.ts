@@ -123,7 +123,7 @@ export interface SafetyEnvelope {
 
 export interface GuardrailDecision {
   approved: boolean;
-  reason: 'submitted' | 'cancelled' | 'headless' | 'denied';
+  reason: 'submitted' | 'cancelled' | 'headless' | 'denied' | 'unavailable';
 }
 
 export interface ExecSfOptions {
