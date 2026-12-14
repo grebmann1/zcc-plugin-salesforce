@@ -22,10 +22,23 @@ type Session = {
 };
 const MAX_TRACE_CALLS = 200;
 
-function responseText(body: Record<string, unknown>): { text: string; planId?: string } {
+/** Short, bounded detail of one Failure message: its text plus any code/reason strings. Never the whole payload. */
+function failureDetail(message: Record<string, unknown>): string {
+  const parts = ['message', 'errorMessage', 'code', 'errorCode', 'reason']
+    .map(key => message[key]).filter((value): value is string => typeof value === 'string' && !!value.trim())
+    .map(value => value.replace(/\s+/g, ' ').trim().slice(0, 300));
+  return [...new Set(parts)].join(' | ').slice(0, 600);
+}
+
+/** `stage` names the agent (Preview API) call, so a Failure says where it happened. */
+function responseText(body: Record<string, unknown>, stage: string): { text: string; planId?: string } {
   const messages = Array.isArray(body.messages) ? body.messages.map(labRecord) : [];
   const text = messages.map(m => typeof m.message === 'string' ? m.message : '').filter(Boolean).join('\n');
-  if (messages.some(m => m.type === 'Failure')) throw new Error('Salesforce returned a failed agent response. Start a new run.');
+  const failures = messages.filter(m => m.type === 'Failure');
+  if (failures.length) {
+    const detail = failures.map(failureDetail).filter(Boolean).join(' | ').slice(0, 900);
+    throw new Error(`Salesforce returned a failed agent response ${stage}${detail ? `: ${detail}` : ' (Salesforce gave no details)'}. Start a new run.`);
+  }
   if (text.length > 32_000) throw new Error('Agent response exceeds the transcript limit. This run is incomplete.');
   const planId = messages.find(m => typeof m.planId === 'string')?.planId;
   return { text, planId: typeof planId === 'string' ? planId.slice(0, 256) : undefined };
@@ -139,7 +152,7 @@ export class AgentforceLab {
         }, compiled.host, controller.signal);
         s.remoteId = labText(started.body.sessionId, 'Salesforce session', 256);
         s.host = started.host;
-        const welcome = responseText(started.body);
+        const welcome = responseText(started.body, 'while opening the agent session');
         if (welcome.text) s.turns.push({ role: 'agent', ...welcome });
       }
       controller.signal.throwIfAborted();
@@ -167,7 +180,7 @@ export class AgentforceLab {
         const result = await this.transport.request(s.token, `${PREVIEW}/${encodeURIComponent(s.remoteId!)}/messages`, {
           message: { sequenceId: ++s.sequence, type: 'Text', text }, variables: []
         }, s.host, s.controller.signal);
-        reply = responseText(result.body);
+        reply = responseText(result.body, `on customer turn ${s.turns.filter(t => t.role === 'user').length}`);
       }
       s.controller.signal.throwIfAborted();
       if (!reply.text.trim()) throw new Error('The agent returned no reply. This run is incomplete.');
