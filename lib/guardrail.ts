@@ -4,7 +4,7 @@ import { isConfirmingOrg } from './org-resolution.js';
 export const approvalModes = ['inherit', 'standard', 'strict', 'block', 'yolo'] as const;
 export type ApprovalMode = (typeof approvalModes)[number];
 export type RunMode = 'full' | 'auto' | 'accept-edits';
-const matching = { full: 'yolo', auto: 'standard', 'accept-edits': 'strict' } as const;
+export const threadApprovalModes = { full: 'yolo', auto: 'standard', 'accept-edits': 'strict' } as const;
 export function isApprovalMode(value: unknown): value is ApprovalMode {
   return approvalModes.some((mode) => mode === value);
 }
@@ -61,7 +61,7 @@ export class Guardrail {
     const runMode = threadId?.trim() ? await this.readRunMode(threadId) : null;
     return {
       mode,
-      effectiveMode: runMode ? matching[runMode] : 'standard',
+      effectiveMode: runMode ? threadApprovalModes[runMode] : 'standard',
       source: runMode ? 'thread' : 'fallback',
       runMode
     } as const;

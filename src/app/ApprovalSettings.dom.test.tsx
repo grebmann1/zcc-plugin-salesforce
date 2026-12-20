@@ -33,7 +33,7 @@ describe('Agent approvals settings', () => {
     });
     show(call);
     expect(await screen.findByText('1 remembered')).toBeTruthy();
-    expect(screen.getByText(/soql.export/)).toBeTruthy();
+    expect(screen.getByText('SOQL export')).toBeTruthy();
     choosePicklistValue(screen.getByLabelText('Approval org'), second);
     await waitFor(() => expect(call).toHaveBeenCalledWith('approvals.status', { orgId: second }));
     choosePicklistValue(await screen.findByLabelText('Approval policy'), 'strict');
@@ -43,6 +43,55 @@ describe('Agent approvals settings', () => {
     expect(await screen.findByText(/Approvals cleared/)).toBeTruthy();
     expect(call.mock.calls.some(([method]) => method === 'context.select')).toBe(false);
   });
+  it('shows thread mappings, distinguishes an explicit Standard policy and restores inheritance', async () => {
+    const call = vi.fn(async (name: string, args: any) => {
+      if (name === 'orgs') return roster;
+      return { mode: args.mode ?? 'inherit', remembered: 0, recent: [] };
+    });
+    show(call);
+    const policy = await screen.findByLabelText('Approval policy');
+    expect(screen.getByText('Full Access').parentElement?.textContent).toContain('YOLO');
+    expect(screen.getByText('Approve for me').parentElement?.textContent).toContain('Standard');
+    expect(screen.getByText('Accept Edits').parentElement?.textContent).toContain('Ask every time');
+    expect(screen.getByText(/No approval requests/)).toBeTruthy();
+    expect(screen.queryByText('Restore Follow Zana')).toBeNull();
+    choosePicklistValue(policy, 'standard');
+    expect(await screen.findByText('Manual override')).toBeTruthy();
+    expect(screen.getByText('SOQL exports').parentElement?.textContent).toContain('Optional reuse');
+    choosePicklistValue(policy, 'yolo');
+    expect(await screen.findByText(/YOLO groups/)).toBeTruthy();
+    choosePicklistValue(policy, 'block');
+    expect(await screen.findByText(/The block also covers/)).toBeTruthy();
+    expect(screen.getByText('SOQL exports').parentElement?.textContent).toContain('Blocked');
+    fireEvent.click(screen.getByText('Restore Follow Zana'));
+    expect(await screen.findByText('Automatic')).toBeTruthy();
+    expect(call).toHaveBeenLastCalledWith('approvals.update', { orgId: id, action: 'save', mode: 'inherit' });
+  });
+
+  it('keeps the selected org stable during saves and shows the approval outcome', async () => {
+    let finish!: (result: unknown) => void;
+    const delayed = new Promise((resolve) => {
+      finish = resolve;
+    });
+    show(async (name) => {
+      if (name === 'orgs') return roster;
+      if (name === 'approvals.status') return state;
+      return delayed;
+    });
+    const policy = await screen.findByLabelText('Approval policy');
+    expect(screen.getByText('Remembered')).toBeTruthy();
+    choosePicklistValue(policy, 'strict');
+    await screen.findByText('Saving…');
+    for (const el of [policy, screen.getByLabelText('Approval org'), screen.getByText('Refresh approvals')])
+      expect(el.hasAttribute('disabled')).toBe(true);
+    finish({ mode: 'strict', remembered: 0, recent: [{ kind: 'org.write', time: 500, outcome: 'denied' }] });
+    await screen.findByText('Salesforce write');
+    expect(screen.getByText('Denied')).toBeTruthy();
+    expect(screen.getByLabelText('Approval org').hasAttribute('disabled')).toBe(false);
+    expect(screen.getByText('Agentforce runs').parentElement?.textContent).toContain('Ask every time');
+    expect(screen.queryByText('Remembered')).toBeNull();
+  });
+
   it('recovers from load failures and prevents changes after an uncertain write', async () => {
     let attempt = 0;
     show(async (name) => {

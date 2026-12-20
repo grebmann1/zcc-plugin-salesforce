@@ -105,7 +105,7 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   const files = readdirSync(join(home,'runtime-plugins/salesforce')); expect(files).not.toContain('lib'); expect(files).not.toContain('node_modules');
 });
 
-test('Salesforce approval policies stay with the selected org', async ({ app, home }) => {
+test('Salesforce approval policies stay with the selected org', async ({ app, home }, testInfo) => {
   const win = app.window;
   writeFileSync(join(home, 'approval-orgs'), 'enabled');
   const policies = async (threadId?: string, args = ['list']) => {
@@ -144,8 +144,34 @@ test('Salesforce approval policies stay with the selected org', async ({ app, ho
   const org = win.getByRole('button', { name: 'Approval org', exact: true });
   const policy = win.getByRole('button', { name: 'Approval policy', exact: true });
   await expect(org).toContainText('dev-a');
+  const panel = win.locator('.sf-approvals');
+  await expect(panel.getByText('Follows each Zana thread')).toBeVisible();
+  await expect(panel.getByText('Full Access').locator('..')).toContainText('YOLO');
+  if (process.env.ZCC_E2E_SCREENSHOTS) {
+    await win.setViewportSize({ width: 1420, height: 1100 });
+    await panel.evaluate(el => el.scrollIntoView({block:'center', behavior:'instant'}));
+    await win.screenshot({ path: testInfo.outputPath('approvals-auto.png'), animations: 'disabled' });
+  }
   await selectPicklistValue(policy, 'block');
   await expect(win.getByText('Policy saved. Previous approvals cleared.')).toBeVisible();
+  await expect(panel.getByText('Manual override')).toBeVisible();
+  await expect(panel.getByText('SOQL exports').locator('..')).toContainText('Blocked');
+  await panel.evaluate(el => { el.style.width = '310px'; });
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.ZCC_E2E_SCREENSHOTS) {
+    const theme = await win.evaluate(() => {
+      const previous = document.documentElement.dataset.theme;
+      document.documentElement.dataset.theme = 'light';
+      return previous;
+    });
+    await panel.evaluate(el => el.scrollIntoView({block:'center', behavior:'instant'}));
+    await win.screenshot({ path: testInfo.outputPath('approvals-narrow.png'), animations: 'disabled' });
+    await win.evaluate(previous => {
+      if (previous) document.documentElement.dataset.theme = previous;
+      else delete document.documentElement.dataset.theme;
+    }, theme);
+  }
+  await panel.evaluate(el => { el.style.removeProperty('width'); });
   await selectPicklistValue(org, '00Dxx0000000002');
   await expect(policy).toContainText('Follow Zana');
   await selectPicklistValue(policy, 'standard');
@@ -160,7 +186,7 @@ test('Salesforce approval policies stay with the selected org', async ({ app, ho
   await expect(win.getByText('Approvals cleared for this org.')).toBeVisible();
   await selectPicklistValue(policy, 'yolo');
   await expect(policy).toContainText('YOLO');
-  await selectPicklistValue(policy, 'inherit');
+  await panel.getByRole('button', {name:'Restore Follow Zana'}).click();
   await expect(policy).toContainText('Follow Zana');
   await selectPicklistValue(org, '00Dxx0000000002');
   await expect(policy).toContainText('Standard');

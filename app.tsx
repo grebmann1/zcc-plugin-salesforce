@@ -118,7 +118,7 @@ export default definePluginApp((app) => {
   app.slots.settingsSection({
     id: 'approvals',
     title: 'Agent approvals',
-    description: 'Control repeat requests per Salesforce org. Selecting an org here leaves the default unchanged.',
+    description: 'Set approval rules for each Salesforce org. Your selection here leaves the default org unchanged.',
     component: ApprovalSettings
   });
   app.slots.navPanel({
