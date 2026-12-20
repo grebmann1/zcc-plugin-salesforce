@@ -54,6 +54,7 @@ export function GuardrailReview(props: PluginPendingInteractionProps) {
           <span className="sf-guard-badge" data-kind={orgKind}>{orgKind}</span>
           {payload.kind === 'org.write' ? <span className="sf-guard-badge" data-kind="write">Write</span> : null}
           <strong>{payload.orgAlias}</strong>
+          {payload.policy && <span className="sf-guard-badge">{payload.policy}</span>}
           {payload.orgId ? <span className="sf-guard-muted sf-guard-mono">{payload.orgId}</span> : null}
         </div>
       ) : null}
@@ -81,9 +82,11 @@ export function GuardrailReview(props: PluginPendingInteractionProps) {
       ) : payload.preview ? (
         <pre className="sf-guard-mono">{String(payload.preview)}</pre>
       ) : null}
+      {payload.reuse === 'thread' && <p className="sf-guard-muted">Approval covers Agentforce runs for this org in this thread.</p>}
+      {payload.kind === 'soql.export' && payload.reuse === 'optional' && <p className="sf-guard-muted">Only exports of this exact query for the same account in this thread can repeat without asking. The results may change.</p>}
       {allowed ? (
         <p className="sf-guard-running" role="status" data-testid="salesforce-guardrail-running">
-          Running… the agent will post the operation card.
+          {payload.kind === 'approval.policy' ? 'Saving policy…' : 'Running… the agent will post the operation card.'}
         </p>
       ) : (
         <div className="sf-guard-actions">
@@ -95,8 +98,14 @@ export function GuardrailReview(props: PluginPendingInteractionProps) {
               void props.submit({ approved: true });
             }}
           >
-            Allow this action
+            {payload.kind === 'approval.policy' ? 'Save policy' : payload.reuse === 'thread' ? 'Allow runs in this thread' : 'Allow this action'}
           </button>
+          {payload.kind === 'soql.export' && payload.reuse === 'optional' && (
+            <button type="button" className="btn" onClick={() => {
+              setAllowed(true);
+              void props.submit({ approved: true, remember: true });
+            }}>Allow matching exports in this thread</button>
+          )}
           <button type="button" className="btn" onClick={() => void props.cancel()}>
             Deny
           </button>

@@ -511,3 +511,19 @@ describe('connection manager', () => {
     await expect(cliGone.connect()).rejects.toMatchObject({ code: 'cli_missing' });
   });
 });
+
+describe('approval identity checks', () => {
+  it('prevents a retry under a different account when an alias is rebound after HTTP 401', async () => {
+    const request = vi.fn(() => ({ status: 401, json: {}, text: '' }));
+    let count = 0;
+    const connections = new ConnectionManager(deps({
+      exec: () => ({ code: 0, stdout: ++count === 1 ? displayJson() : displayJson().replace('dev@example.com', 'someone@example.com'), stderr: '' }),
+      request
+    }), async () => ({defaultOrg:'dev',apiVersion:'62.0'}));
+    const approvedTarget = publicOrgView(await connections.connect());
+    await expect(connections.request('/query', { approvedTarget })).rejects.toThrow('account changed');
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(connections.request('/query', { approvedTarget })).rejects.toThrow('account changed');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});

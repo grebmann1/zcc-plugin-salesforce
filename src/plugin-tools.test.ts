@@ -80,7 +80,7 @@ function mockDeps(options?: {
     execSf: async (args) => {
       if (args[0] === '--version') return { code: 0, stdout: '@salesforce/cli/2.0.0\n', stderr: '' };
       if (args[0] === 'org' && args[1] === 'list') {
-        return { code: 0, stdout: JSON.stringify({ result: { sandboxes: [{ alias: 'dev', username: 'dev@example.com', isSandbox: true }] } }), stderr: '' };
+        return { code: 0, stdout: JSON.stringify({ result: { sandboxes: [{ alias: 'dev', username: 'dev@example.com', orgId: '00Dxx0000000001', isSandbox: true }] } }), stderr: '' };
       }
       if (args.includes('display')) return { code: 0, stdout: orgDisplay(kind), stderr: '' };
       if (args[0] === 'agent' && args[1] === '--help') {
@@ -1228,7 +1228,7 @@ describe('sf_agent lifecycle.deactivate', () => {
     harness.submitInteraction({ approved: true });
     await expect(broken).resolves.toMatchObject({ ok: false, code: 'deactivate_failed', error: 'No active version for Broken.' });
     // Without a thread there is no one to ask, so nothing goes offline.
-    await expect(agent.execute({ action: 'lifecycle.deactivate', apiName: 'MyBot' }, { ...ctx, threadId: '' })).resolves.toMatchObject({ code: 'refused', error: 'Operator headless lifecycle.deactivate.' });
+    await expect(agent.execute({ action: 'lifecycle.deactivate', apiName: 'MyBot' }, { ...ctx, threadId: '' })).resolves.toMatchObject({ code: 'refused', error: expect.stringContaining('No interactive thread for lifecycle.deactivate') });
     expect(deactivations()).toHaveLength(2);
   });
 });
@@ -1306,5 +1306,195 @@ describe('salesforce helpers', () => {
     expect(compactError(500, { message: 'boom' }, '')).toBe('boom');
     expect(compactError(500, null, '  raw  ')).toBe('raw');
     expect(compactError(418, null, '')).toBe('Salesforce API error (418)');
+  });
+});
+
+describe('Agent approval settings integration', () => {
+  const orgId = '00Dxx0000000001';
+  const query = { action: 'query.export', query: 'SELECT Id FROM Account LIMIT 1' };
+  async function setup() {
+    const { zcc, harness } = createFakePluginHost({
+      pluginId: 'salesforce',
+      listProjects: async () => [{ id: 'p1', name: 'DX', path: PROJ }]
+    });
+    await createSalesforcePlugin(zcc, mockDeps());
+    harness.setSettings({ defaultOrg: 'dev' });
+    const soql = harness.agentTools.find((tool) => tool.name === 'sf_soql')!;
+    const prompt = vi
+      .spyOn(zcc.ui, 'requestInput')
+      .mockResolvedValue({ outcome: 'submitted', value: { approved: true, remember: true } });
+    return { zcc, harness, soql, prompt };
+  }
+  it('binds remembered exports to the effective query, forgets on request and applies org restrictions before asking', async () => {
+    const { harness, soql, prompt } = await setup();
+    for (let i = 0; i < 2; i++) expect(await soql.execute(query, ctx)).toMatchObject({ ok: true });
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(prompt.mock.calls[0][0]).toMatchObject({ requireHuman: true, payload: { reuse: 'optional' } });
+    await soql.execute({ ...query, query: 'SELECT Name FROM Account LIMIT 1' }, ctx);
+    expect(prompt).toHaveBeenCalledTimes(2);
+    const longExport = {
+      ...query,
+      query: "SELECT Id FROM Account WHERE Name = '" + 'x'.repeat(420) + "' LIMIT 1"
+    };
+    await soql.execute(longExport, ctx);
+    expect(prompt.mock.calls.at(-1)![0].payload).toMatchObject({ reuse: 'once' });
+    const info = await harness.callRpc('approvals.status', { orgId });
+    expect(info).toMatchObject({ mode: 'inherit', effectiveMode: 'standard', remembered: 2 });
+    expect(JSON.stringify(info)).not.toContain('Account');
+    expect(await harness.callRpc('approvals.update', { orgId, action: 'forget' })).toMatchObject({
+      remembered: 0
+    });
+    await soql.execute(query, ctx);
+    expect(prompt).toHaveBeenCalledTimes(4);
+    expect(
+      await harness.callRpc('approvals.update', { orgId, action: 'save', mode: 'strict' })
+    ).toMatchObject({ mode: 'strict', remembered: 0 });
+    await soql.execute(query, ctx);
+    await soql.execute(query, ctx);
+    expect(prompt).toHaveBeenCalledTimes(6);
+    expect(prompt.mock.calls[5][0].payload).toMatchObject({ reuse: 'once' });
+    expect(await harness.callRpc('approvals.update', { orgId, action: 'save', mode: 'block' })).toMatchObject(
+      { mode: 'block' }
+    );
+    expect(await soql.execute(query, ctx)).toMatchObject({
+      code: 'refused',
+      error: expect.stringContaining('Blocked by')
+    });
+    expect(await soql.execute({ ...query, action: 'query.run' }, ctx)).toMatchObject({ ok: true });
+    expect(prompt).toHaveBeenCalledTimes(6);
+    for (const args of [
+      { orgId, action: 'save', mode: 'auto' },
+      { orgId: '00Dxx0000000002', action: 'forget' },
+      { orgId, action: 'disable' }
+    ])
+      expect(await harness.callRpc('approvals.update', args)).toMatchObject({ ok: false });
+    const workbench = harness.agentTools.find((tool) => tool.name === 'sf_workbench')!;
+    expect(
+      await workbench.execute(
+        { action: 'approvals.update', input: { action: 'save', orgId, mode: 'standard' } },
+        ctx
+      )
+    ).toMatchObject({ ok: false });
+    expect(await harness.callRpc('approvals.status', { orgId })).toMatchObject({ mode: 'block' });
+  });
+
+  it('matches recorded permissions, keeps explicit Standard across mode changes and resets from the CLI', async () => {
+    const { zcc, harness, soql, prompt } = await setup();
+    const events = vi.spyOn(zcc.sdk.threads.events, 'list');
+    const turn = (permissionMode: string) => ({
+      type: 'client/turn/requested',
+      seq: 1,
+      payload: { execution: { permissionMode } }
+    });
+    const change = (status: string) => ({
+      type: 'system/operation',
+      seq: 2,
+      payload: { operation: 'permission_policy_change', status, metadata: { to: 'full' } }
+    });
+    events.mockResolvedValue([change('applied'), turn('accept-edits')]);
+    const run = (...words: string[]) =>
+      harness.cli!.run(['guardrails', ...words, '--json'], {
+        pluginId: 'salesforce',
+        argv: [],
+        projectId: ctx.projectId,
+        threadId: ctx.threadId
+      });
+    const policy = async (...args: string[]) => {
+      const result = await run(...args);
+      expect(result.exitCode).toBe(0);
+      return JSON.parse(result.stdout!);
+    };
+    expect(await policy('status', '--org', 'dev')).toMatchObject({
+      mode: 'inherit',
+      source: 'thread',
+      effectiveMode: 'yolo',
+      runMode: 'full'
+    });
+    await soql.execute(query, ctx);
+    expect(prompt.mock.calls[0][0].payload).toMatchObject({ policy: 'yolo · thread', reuse: 'optional' });
+    expect(await policy('forget', '--org', orgId)).toMatchObject({ mode: 'inherit', remembered: 0 });
+    events.mockResolvedValue([change('applied-next-turn'), turn('accept-edits')]);
+    expect(await policy()).toMatchObject({ effectiveMode: 'strict' });
+    await soql.execute(query, ctx);
+    expect(prompt.mock.calls.at(-1)![0].payload).toMatchObject({ reuse: 'once' });
+    events.mockResolvedValue([turn('auto')]);
+    expect(await policy()).toMatchObject({ effectiveMode: 'standard', source: 'thread' });
+    events.mockResolvedValue([turn('full')]);
+    events.mockClear();
+    expect(await policy('set', 'standard', '--org', 'dev')).toMatchObject({
+      mode: 'standard',
+      source: 'manual',
+      effectiveMode: 'standard'
+    });
+    expect(prompt.mock.calls.at(-1)![0]).toMatchObject({
+      requireHuman: true,
+      payload: { kind: 'approval.policy', orgId, summary: expect.stringContaining('standard') }
+    });
+    await soql.execute(query, ctx);
+    expect(prompt.mock.calls.at(-1)![0].payload).toMatchObject({ policy: 'standard · manual' });
+    expect(await policy('list')).toMatchObject([{ mode: 'standard', remembered: 1 }]);
+    expect(events).not.toHaveBeenCalled();
+    expect(await policy('set', 'block')).toMatchObject({ mode: 'block', remembered: 0 });
+    expect(await soql.execute(query, ctx)).toMatchObject({ code: 'refused' });
+    expect(await policy('reset')).toMatchObject({ mode: 'inherit', source: 'thread', effectiveMode: 'yolo' });
+    expect(await zcc.storage.kv.get('sf:approval-mode:v1:' + orgId)).toBeUndefined();
+    events
+      .mockRejectedValueOnce(new Error('private'))
+      .mockResolvedValueOnce([turn('invalid')])
+      .mockResolvedValueOnce([]);
+    for (let i = 0; i < 3; i++)
+      expect(await policy()).toMatchObject({ source: 'fallback', effectiveMode: 'standard' });
+  });
+  it('rejects unauthorized or stale CLI changes and malformed targets', async () => {
+    const { harness, prompt } = await setup();
+    const run = (words: string[], threadId = 't') =>
+      harness.cli!.run(['guardrails', ...words], { pluginId: 'salesforce', argv: [], threadId });
+    for (const words of [
+      ['set', 'never'],
+      ['set'],
+      ['reset', '--org'],
+      ['--org', '--json'],
+      ['list', '--org', 'dev'],
+      ['status', '--yolo'],
+      ['set', 'block', '--org', 'dev', '--org', 'dev'],
+      ['--thread', 'other']
+    ])
+      expect(await run(words)).toMatchObject({ exitCode: 2 });
+    expect(await run(['set', 'yolo', '--org', 'missing'])).toMatchObject({ exitCode: 1 });
+    expect(await run(['reset'], '')).toMatchObject({ exitCode: 1 });
+    expect(await run(['--help'])).toMatchObject({
+      exitCode: 0,
+      stdout: expect.stringContaining('Follow Zana')
+    });
+    expect(prompt).not.toHaveBeenCalled();
+    prompt.mockResolvedValueOnce({ outcome: 'cancelled', reason: 'timeout' });
+    expect(await run(['set', 'yolo'])).toMatchObject({ exitCode: 1 });
+    prompt.mockImplementationOnce(async () => {
+      await harness.callRpc('approvals.update', { orgId, action: 'save', mode: 'block' });
+      return { outcome: 'submitted', value: { approved: true } };
+    });
+    expect(await run(['reset'])).toMatchObject({ exitCode: 1, stderr: expect.stringContaining('changed') });
+    expect(await run(['status'])).toMatchObject({
+      exitCode: 0,
+      stdout: expect.stringContaining('effective=block')
+    });
+  });
+
+  it('distinguishes missing thread, renderer failure, timeout and denial without leaking error details', async () => {
+    const { soql, prompt } = await setup();
+    expect(await soql.execute(query, { ...ctx, threadId: '' })).toMatchObject({
+      code: 'refused',
+      error: expect.stringContaining('No interactive thread')
+    });
+    expect(prompt).not.toHaveBeenCalled();
+    prompt
+      .mockRejectedValueOnce(new Error('private transport information'))
+      .mockResolvedValueOnce({ outcome: 'cancelled', reason: 'timeout' })
+      .mockResolvedValueOnce({ outcome: 'submitted', value: { approved: false, remember: true } });
+    for (const text of ['dialog could not open', 'Approval expired', 'Operator denied']) {
+      const result = await soql.execute(query, ctx);
+      expect(result).toMatchObject({ code: 'refused', error: expect.stringContaining(text) });
+      expect(JSON.stringify(result)).not.toContain('private transport');
+    }
   });
 });

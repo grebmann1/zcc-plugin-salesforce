@@ -1,3 +1,4 @@
+import { refusalMessage } from './guardrail.js';
 import { mkdtemp, realpath, rm, readdir, lstat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,7 +96,7 @@ export class SalesforceToolkitAdapter {
         orgAlias: org?.alias ?? '(local project)', orgId: org?.orgId, orgKind: org?.kind ?? 'sandbox',
         summary, fingerprint, preview: jsonPreview(redactToolkitResult(input))
       }, context.threadId ?? '');
-      if (!decision.approved) return failure('refused', `Operator ${decision.reason} ${summary}.`);
+      if (!decision.approved) return failure('refused', refusalMessage(decision.reason, summary));
       controller.signal.throwIfAborted();
       // A mode change cannot turn an already-approved operation into a hidden provider call.
       if (await this.deps.provider() === 'builtin') return failure('provider_disabled', 'Toolkit tools were disabled while this operation was being approved.');

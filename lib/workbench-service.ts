@@ -1,3 +1,4 @@
+import { refusalMessage } from "./guardrail.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -369,7 +370,7 @@ export class WorkbenchService {
     );
     if (!decision.approved)
       throw new Error(
-        "This action needs approval in a thread. Open the deployment tool beside an agent and retry.",
+        refusalMessage(decision.reason, row.kind),
       );
     const args = ["project", ...row.kind.split(".")];
     // A dry run works in both sandboxes and production and executes only selected tests.

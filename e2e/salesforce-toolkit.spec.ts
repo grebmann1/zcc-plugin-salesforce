@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, cpSync, readdirSync, realpathSync } from 'node:fs';
 import { join, delimiter, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +33,12 @@ const { join, dirname } = require('node:path');
 const fixtureHome = dirname(__dirname);
 fs.appendFileSync(join(fixtureHome, 'sf-toolkit-trace.jsonl'), JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
 const mode = fs.readFileSync(join(fixtureHome, 'sf-mode'), 'utf8');
-if(args[0] === 'plugins') {
+if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'approval-orgs'))) {
+  console.log(JSON.stringify({ result:{ sandboxes:[
+    { alias:'dev-a', username:'a@example.test', orgId:'00Dxx0000000001', isSandbox:true, connectedStatus:'Connected' },
+    { alias:'dev-b', username:'b@example.test', orgId:'00Dxx0000000002', isSandbox:true, connectedStatus:'Connected' }
+  ] } }));
+} else if(args[0] === 'plugins') {
   if(args[2] !== '@salesforce/plugin-code-analyzer') { console.error('Short plugin names require an unavailable npm registry'); process.exitCode=1; }
   else if(mode === 'failure') { console.error('Fixture plugin missing'); process.exitCode=1; }
   else if(mode === 'timeout') setTimeout(()=>console.log('too late'),20000);
@@ -96,4 +103,111 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   await expect.poll(()=>invoke('sf_flow',{ action:'quality.rules' })).toMatchObject({ ok:true });
   expect(await win.evaluate(({ projectId,runId })=>window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ projectId,action:'result.read',runId }),{ projectId,runId:flow.execution.runId })).toMatchObject({ code:'scope_mismatch' });
   const files = readdirSync(join(home,'runtime-plugins/salesforce')); expect(files).not.toContain('lib'); expect(files).not.toContain('node_modules');
+});
+
+test('Salesforce approval policies stay with the selected org', async ({ app, home }) => {
+  const win = app.window;
+  writeFileSync(join(home, 'approval-orgs'), 'enabled');
+  const policies = async (threadId?: string, args = ['list']) => {
+    const cli = join(process.env.ZCC_HOST_REPO!, 'packages/cli/dist/bin/zcc');
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [cli, 'sf', 'guardrails', ...args, '--json'],
+      {
+        cwd: home,
+        timeout: 30000,
+        env: {
+          ...process.env,
+          HOME: home,
+          ZCC_DATA_DIR: join(home, '.zcc'),
+          ZCC_SERVER_URL: new URL(win.url()).origin,
+          ZCC_SESSION_ID: undefined,
+          ZCC_SESSION_TOKEN: undefined,
+          ZCC_THREAD_ID: threadId,
+          BB_THREAD_ID: undefined,
+          ZCC_PROJECT_ID: undefined,
+          BB_PROJECT_ID: undefined
+        }
+      }
+    );
+    return JSON.parse(stdout);
+  };
+  await win.evaluate(() => window.cc.pluginApps.callRpc('salesforce', 'orgs', { refresh: true }));
+  await win.getByTestId('nav-extensions').click();
+  await win.getByTestId('extensions-nav-installed').click();
+  await win.getByRole('button', { name: 'Salesforce plugin details' }).click();
+  await win
+    .getByRole('region', { name: 'Installed plugin' })
+    .getByRole('link', { name: 'Settings →' })
+    .click();
+  await expect(win).toHaveURL(/\/settings\/plugins\/salesforce$/);
+  const org = win.getByRole('button', { name: 'Approval org', exact: true });
+  const policy = win.getByRole('button', { name: 'Approval policy', exact: true });
+  await expect(org).toContainText('dev-a');
+  await selectPicklistValue(policy, 'block');
+  await expect(win.getByText('Policy saved. Previous approvals cleared.')).toBeVisible();
+  await selectPicklistValue(org, '00Dxx0000000002');
+  await expect(policy).toContainText('Follow Zana');
+  await selectPicklistValue(policy, 'standard');
+  await expect(policy).toContainText('Standard');
+  await selectPicklistValue(org, '00Dxx0000000001');
+  await expect(policy).toContainText('Block changes and exports');
+  expect(await policies()).toMatchObject([
+    { alias: 'dev-a', mode: 'block', source: 'manual' },
+    { alias: 'dev-b', mode: 'standard', source: 'manual' }
+  ]);
+  await win.getByRole('button', { name: 'Forget approvals for this org' }).click();
+  await expect(win.getByText('Approvals cleared for this org.')).toBeVisible();
+  await selectPicklistValue(policy, 'yolo');
+  await expect(policy).toContainText('YOLO');
+  await selectPicklistValue(policy, 'inherit');
+  await expect(policy).toContainText('Follow Zana');
+  await selectPicklistValue(org, '00Dxx0000000002');
+  await expect(policy).toContainText('Standard');
+  expect(await policies()).toMatchObject([
+    { alias: 'dev-a', mode: 'inherit', source: 'fallback' },
+    { alias: 'dev-b', mode: 'standard', source: 'manual' }
+  ]);
+  const threadId = await win.evaluate(
+    async (path) => {
+      const project = await window.cc.projects.add(path);
+      if (!project.ok) throw Error(project.message);
+      const response = await fetch('/api/v1/threads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          projectId: project.value.id,
+          providerId: 'fake',
+          model: 'fake-model',
+          permissionMode: 'full',
+          input: 'Salesforce approvals fixture'
+        })
+      });
+      if (!response.ok) throw Error('Unable to start fake provider');
+      const json = await response.json();
+      return (json.thread ?? json.value).id as string;
+    },
+    join(home, 'dx')
+  );
+  expect(await policies(threadId)).toMatchObject([
+    { alias: 'dev-a', source: 'thread', runMode: 'full', effectiveMode: 'yolo' },
+    { alias: 'dev-b', source: 'manual', effectiveMode: 'standard' }
+  ]);
+  await win.evaluate((id) => {
+    history.pushState({}, '', '/threads/' + id);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, threadId);
+  await expect(win.getByTestId('thread-detail')).toBeVisible();
+  const save = policies(threadId, ['set', 'block', '--org', 'dev-a']).catch(() => null);
+  await win
+    .getByTestId('salesforce-guardrail')
+    .getByRole('button', { name: 'Save policy' })
+    .click({ timeout: 15000 });
+  expect(await save).toMatchObject({ alias: 'dev-a', source: 'manual', effectiveMode: 'block' });
+  const reset = policies(threadId, ['reset', '--org', 'dev-a']).catch(() => null);
+  await win
+    .getByTestId('salesforce-guardrail')
+    .getByRole('button', { name: 'Save policy' })
+    .click({ timeout: 15000 });
+  expect(await reset).toMatchObject({ alias: 'dev-a', source: 'thread', effectiveMode: 'yolo' });
 });

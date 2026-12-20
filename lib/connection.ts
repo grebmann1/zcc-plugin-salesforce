@@ -1,4 +1,4 @@
-import { DEFAULT_API_VERSION, type PublicListedOrg, type ResolvedOrg, type SalesforceDeps } from './types.js';
+import { DEFAULT_API_VERSION, type PublicListedOrg, type ResolvedOrg, type SalesforceDeps, type SalesforceRequestInit } from './types.js';
 import { envTargetOrg, resolveTargetOrgAlias } from './org-resolution.js';
 import { readJsonObject } from './dx-project.js';
 import {
@@ -95,17 +95,16 @@ export class ConnectionManager {
 
   async request(
     path: string,
-    init: {
-      method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-      query?: Record<string, string>;
-      body?: unknown;
-      apiVersion?: string;
-      signal?: AbortSignal;
-      alias?: string;
-    }
+    init: SalesforceRequestInit
   ) {
     const alias = init.alias?.trim() || undefined;
+    const assertTarget = (current: ResolvedOrg) => {
+      const expected = init.approvedTarget;
+      if (expected && (!expected.orgId || expected.orgId !== current.orgId || !expected.username || expected.username !== current.username))
+        throw new ConnectionError('The approved Salesforce account changed. Review the action again.', 'org_display_failed');
+    };
     let org = await this.connect({ alias });
+    assertTarget(org);
     const req = {
       method: init.method ?? ('GET' as const),
       path,
@@ -118,6 +117,7 @@ export class ConnectionManager {
     if (response.status === 401 && !init.signal?.aborted) {
       this.invalidate(org.alias);
       org = await this.connect({ alias: alias || org.alias, forceRefresh: true });
+      assertTarget(org);
       response = await this.deps.request(org, req);
     }
     return { org, response };

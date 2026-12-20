@@ -65,6 +65,8 @@ export interface SalesforceRequest {
 }
 
 export type SalesforceRequestInit = {
+  /** Keep the approved identity fixed through connection refreshes. */
+  approvedTarget?: Pick<PublicOrgView, 'orgId' | 'username'>;
   method?: SalesforceHttpMethod;
   query?: Record<string, string>;
   body?: unknown;
@@ -112,6 +114,8 @@ export interface PublicListedOrg {
 }
 
 export interface SafetyEnvelope {
+  policy?: string;
+  reuse?: 'once' | 'optional' | 'thread';
   kind: EnvelopeKind;
   orgAlias: string;
   orgId?: string;
@@ -123,7 +127,8 @@ export interface SafetyEnvelope {
 
 export interface GuardrailDecision {
   approved: boolean;
-  reason: 'submitted' | 'cancelled' | 'headless' | 'denied';
+  reason: 'submitted' | 'cancelled' | 'headless' | 'denied' | 'unavailable' | 'settings' | 'timeout' | 'blocked' | 'changed';
+  remember?: boolean;
 }
 
 export interface ExecSfOptions {
