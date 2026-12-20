@@ -165,7 +165,8 @@ describe('salesforce plugin contract', () => {
   it('registers settings, Salesforce tab, Agentforce side panels, guardrail, composer banner, and file opener', () => {
     const set = collectTestPluginApp(app, 'salesforce');
     expect(set.settingsSections).toMatchObject([
-      { id: 'orgs', title: 'Connected orgs', component: expect.any(Function) }
+      { id: 'orgs', title: 'Connected orgs', component: expect.any(Function) },
+      { id: 'approvals', title: 'Agent approvals', component: expect.any(Function) }
     ]);
     expect(set.projectTabs.map((tab) => tab.id)).toEqual(['salesforce']);
     expect(set.projectTabs[0]).toMatchObject({ label: 'Salesforce', icon: 'Cloud', global: false, detachable: true });

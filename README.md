@@ -130,6 +130,37 @@ double-click to reset. **Save query** and `Cmd/Ctrl+S` save the current query.
 Debug logs has a filterable execution list and a text finder; **Next match** or
 Enter moves through highlighted matches without altering the log.
 
+### Agent approvals
+
+Go to **Settings → Plugins → Salesforce → Agent approvals** or use `zcc sf guardrails`. The policy follows the Salesforce org ID across projects and aliases on this installation. Choosing an org here leaves your active target unchanged.
+
+**Follow Zana** is the default. It checks the current thread on each guarded request. Full Access uses YOLO, Approve for me uses Standard and Accept Edits uses Ask every time. The plugin checks the most recent 32 execution, preparation and operation events for a recorded mode or an applied change. If no mode is available, it uses Standard. A manual selection, including Standard, takes precedence until you select Follow Zana or run `reset`.
+
+| Manual mode | How the plugin handles requests |
+|---|---|
+| Standard (`standard`) | Choose a single export or allow matching exports in this thread. Agentforce compute on production and unknown orgs asks once per thread. |
+| YOLO (`yolo`) | Group simultaneous requests covered by one Standard thread approval. A single-use export approval covers only the first request. Each write still requires confirmation. |
+| Ask every time (`strict`) | Prompt on every guarded action, including repeat exports and repeat Agentforce compute on production and unknown orgs. |
+| Block changes and exports (`block`) | Refuse guarded writes, SOQL exports, anonymous Apex, live previews and Agentforce lifecycle changes. Ordinary compute rules still apply. |
+
+```sh
+zcc sf guardrails list --json
+zcc sf guardrails status --org raccoon
+zcc sf guardrails set strict --org raccoon
+zcc sf guardrails forget --org raccoon
+zcc sf guardrails reset --org raccoon
+```
+
+Use a unique org alias, username or Salesforce ID. Omit `--org` to use the selected target. `status` and `list` report the saved mode, effective policy, source and remembered approval count. Add `--json` for structured output. Run `set` and `reset` in a Zana thread and review **Save policy** there. This keeps an agent from changing its own restrictions. `set inherit` and `reset` both remove the override. `forget` clears approvals while preserving the policy.
+
+Reads keep their existing behavior. A deployment always needs operator approval. These controls apply to agent requests handled by the Salesforce plugin. They do not control SF Pi, external CLI sessions or actions signed separately by the operator in Studio.
+
+**Allow matching exports in this thread** applies to the built-in SOQL exporter for the same project, org, account, query and deleted-row setting. Only queries that fit the 400-character review and have a resolved identity qualify. Results can change between exports. **Allow this action** is single-use, including for repeated anonymous Apex. No remembered approval permits a headless write.
+
+Change the policy or click **Forget approvals for this org** to clear grants and invalidate outstanding reviews. Use **Refresh approvals** to see the latest ten decisions for this org. These entries contain only the action category, time and outcome. Restarting the plugin clears history and grants while keeping the policy.
+
+If there is no interactive thread, open the Salesforce tool beside a project thread. If the dialog failed or timed out, check that the desktop is available and retry from the thread. A failed approval does not submit a deployment.
+
 ## Optional agent tool providers
 
 **Plugins → Salesforce → Agent tool provider** selects `both` (default),

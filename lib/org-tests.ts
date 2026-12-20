@@ -1,3 +1,4 @@
+import { refusalMessage } from './guardrail.js';
 import { readFile, stat } from 'node:fs/promises';
 import { XMLParser } from 'fast-xml-parser';
 import { EVAL_RUNS_PATH, evalResultsPath, evalRunPath, extractEvalRunId, evalRunStatus } from './agent.js';
@@ -303,7 +304,7 @@ export function registerOrgTests(studio: StudioServerContext, deps: OrgTestsDeps
     // which no read grant satisfies. Other orgs run without a prompt, as an org read does.
     const kind = write && (org.kind === 'production' || org.kind === 'unknown') ? 'org.write' as const : undefined;
     const mediated = await sdk.confirm({ orgAlias: org.alias, orgId: org.orgId, orgKind: org.kind, ...(kind ? { kind } : {}), summary: `${summary} on ${org.alias} (${org.kind})` }, rpcString(args, 'threadId'));
-    if (!mediated.approved) throw new OrgTestsError('refused', `Operator ${mediated.reason} ${summary}.`);
+    if (!mediated.approved) throw new OrgTestsError('refused', refusalMessage(mediated.reason, summary));
     return { sdk, org };
   };
   const orgView = (org: PublicOrgView) => ({ alias: org.alias, id: org.orgId, isProduction: org.kind === 'production' });

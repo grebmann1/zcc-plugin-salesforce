@@ -105,6 +105,27 @@ describe('GuardrailReview', () => {
 
   const base = { kind: 'org.write', orgAlias: 'dev', orgKind: 'sandbox', orgId: '00D1', summary: 'sf_metadata deploy.start on dev' };
 
+  it('distinguishes saving a CLI policy from approving an operation', async () => {
+    const { el, submit } = await mount({ ...base, kind: 'approval.policy' });
+    const save = [...el.querySelectorAll('button')].find(b => b.textContent === 'Save policy');
+    await act(async () => save!.click());
+    expect(submit).toHaveBeenCalledWith({ approved: true });
+    expect(el.textContent).toContain('Saving policy');
+    const approval = await mount({ ...base, policy: 'strict · manual' });
+    expect(approval.el.textContent).toContain('strict · manual');
+  });
+
+  it('offers matching reuse only for eligible exports', async () => {
+    const { el, submit } = await mount({ ...base, kind: 'soql.export', reuse: 'optional' });
+    const repeat = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('matching exports'));
+    await act(async () => repeat!.click());
+    expect(submit).toHaveBeenCalledWith({ approved: true, remember: true });
+    const write = await mount({ ...base, reuse: 'optional' });
+    expect(write.el.textContent).not.toContain('Allow matching exports');
+    const compute = await mount({ ...base, kind: 'org.compute', reuse: 'thread' });
+    expect(compute.el.textContent).toContain('Allow runs in this thread');
+  });
+
   it('renders structured fields and components instead of raw JSON', async () => {
     const { el, submit } = await mount({ ...base, preview: JSON.stringify(deployInput) });
     expect(el.querySelector('.sf-guard-badge[data-kind=sandbox]')?.textContent).toBe('sandbox');

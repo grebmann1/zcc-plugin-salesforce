@@ -1,3 +1,4 @@
+import { ApprovalSettings } from './src/app/ApprovalSettings.js';
 import { registerSalesforcePanels } from './panels.js';
 import { registerStudioDirectives } from './src/app/directives/index.js';
 import { definePluginApp, useComposerView } from '@zana-ai/zcc-plugin-sdk/app';
@@ -113,6 +114,12 @@ export default definePluginApp((app) => {
     title: 'Connected orgs',
     description: 'Salesforce CLI orgs. Selecting one sets the shared default org.',
     component: OrgPicker
+  });
+  app.slots.settingsSection({
+    id: 'approvals',
+    title: 'Agent approvals',
+    description: 'Control repeat requests per Salesforce org. Selecting an org here leaves the default unchanged.',
+    component: ApprovalSettings
   });
   app.slots.navPanel({
     id: 'orgs',
