@@ -54,6 +54,52 @@ export async function listProfileConnections(pluginId: string): Promise<SalesOrg
     .map(({ id, label }) => ({ id, label }));
 }
 
+// Last good reply per request, so a reopened cockpit paints at once and refreshes in the background.
+// Kept in this machine's renderer storage, capped, and ignored after a week.
+const cacheStorageKey = 'salesforce:profile-cache:v1';
+const cacheLimit = 40;
+const cacheMaxAge = 7 * 24 * 60 * 60 * 1000;
+const cacheEntryLimit = 512 * 1024;
+type CachedReply = { value: unknown; savedAt: number };
+let replyCache: Map<string, CachedReply> | undefined;
+
+function cachedReplies() {
+  if (replyCache) return replyCache;
+  replyCache = new Map();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(cacheStorageKey) ?? '[]') as unknown;
+    if (Array.isArray(saved)) for (const entry of saved) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1]?.savedAt === 'number') replyCache.set(entry[0], entry[1]);
+    }
+  } catch { /* An unreadable cache starts empty. */ }
+  return replyCache;
+}
+
+function cachedReply<T>(identity: string): T | undefined {
+  const entry = cachedReplies().get(identity);
+  return entry && Date.now() - entry.savedAt <= cacheMaxAge ? entry.value as T : undefined;
+}
+
+function storeReply(identity: string, value: unknown) {
+  const cache = cachedReplies();
+  cache.delete(identity);
+  if (value === undefined) return;
+  try {
+    if (JSON.stringify(value).length > cacheEntryLimit) return;
+    cache.set(identity, { value, savedAt: Date.now() });
+    while (cache.size > cacheLimit) cache.delete(cache.keys().next().value as string);
+    window.localStorage.setItem(cacheStorageKey, JSON.stringify([...cache]));
+  } catch { /* Caching is best-effort. */ }
+}
+
+/** Test hook: forget cached replies held in memory. */
+export function resetProfileCache() { replyCache = undefined; }
+
+/**
+ * Read a Salesforce profile RPC. While a request is in flight it returns the last reply for the same
+ * method and arguments (from this mount, or the persisted cache) with `busy: true`; a failed refresh
+ * keeps that value next to the error.
+ */
 export function useProfileRpc<T>(pluginId: string, method: string, args: object | null, version = 0, keepPrevious = false) {
   const json = args && JSON.stringify(args);
   const identity = JSON.stringify([pluginId, method, json]);
@@ -62,17 +108,21 @@ export function useProfileRpc<T>(pluginId: string, method: string, args: object 
   useEffect(() => {
     if (!json) return;
     let active = true;
+    const fail = (error: string) => { if (active) setState({ request, identity, error }); };
     void read(pluginId, method, json).then(raw => {
-      if (!active) return;
       const reply = raw as { ok?: boolean; value?: T; snapshot?: T; error?: string } | null;
-      if (method === 'sales.orgs' && Array.isArray(raw)) setState({ request, identity, value: raw as T });
-      else if (reply?.ok) setState({ request, identity, value: reply.value ?? reply.snapshot });
-      else setState({ request, identity, error: reply?.error || 'Could not read Salesforce data.' });
-    }, () => { if (active) setState({ request, identity, error: 'Could not read Salesforce data.' }); });
+      const value = method === 'sales.orgs' && Array.isArray(raw) ? raw as T : reply?.ok ? reply.value ?? reply.snapshot : undefined;
+      if (method === 'sales.orgs' && Array.isArray(raw) || reply?.ok) {
+        storeReply(identity, value);
+        if (active) setState({ request, identity, value });
+      } else fail(reply?.error || 'Could not read Salesforce data.');
+    }, () => fail('Could not read Salesforce data.'));
     return () => { active = false; };
   }, [pluginId, method, json, request, identity]);
-  return state?.request === request ? { value: state.value, error: state.error, busy: false } :
-    { value: keepPrevious && state?.identity === identity ? state.value : undefined, error: undefined, busy: Boolean(json) };
+  const previous = state?.identity === identity && state.value !== undefined ? state.value : undefined;
+  const stale = () => (keepPrevious ? previous : undefined) ?? (json ? cachedReply<T>(identity) : undefined);
+  if (state?.request === request) return { value: state.error ? stale() : state.value, error: state.error, busy: false };
+  return { value: stale(), error: undefined, busy: Boolean(json) };
 }
 
 export function profileDestinationPath(id: string, connectionId?: string): string {

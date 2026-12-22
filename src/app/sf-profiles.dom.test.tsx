@@ -5,7 +5,7 @@ import { choosePicklistValue, selectPicklistOption } from '../test/picklist.js';
 import { SalesWorkMode, SalesWorkModeSidebar } from './SalesWorkMode.js';
 import { SupportWorkMode, SupportWorkModeSidebar } from './SupportWorkMode.js';
 import { ProfileOrgPicker } from './ProfileOrgPicker.js';
-import { listProfileConnections } from './profile-data.js';
+import { listProfileConnections, resetProfileCache } from './profile-data.js';
 import { supportDestinationPath, supportRoute } from './support-mode-model.js';
 import { salesDestinationPath, salesRoute, salesRouteDestination } from './sales-mode-model.js';
 
@@ -38,7 +38,7 @@ beforeEach(() => {
     return {ok:true,value:data[method]};
   });
 });
-afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); resetProfileCache(); });
 
 describe('Salesforce profile surfaces', () => {
   it('filters orgs by keyboard and switches between connections to the same org', () => {

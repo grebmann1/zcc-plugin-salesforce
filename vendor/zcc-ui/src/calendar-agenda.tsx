@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, Clock3, ExternalLink, MapPin, RefreshCw, Video, X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { dayStart, layoutTimedEvents, minute, timelineAnchor, timelineHours, weekDays, type CalendarEvent } from './calendar-timeline.js';
 import { PopoverPicklist } from './popover-picklist.js';
+import { CockpitStencil } from './cockpit-stencil.js';
 import type { CalendarAgendaClient, CalendarRange } from './calendar-source-client.js';
 import { useCalendarSources } from './use-calendar-sources.js';
 
@@ -16,6 +17,8 @@ export interface CalendarAgendaSupplement {
   label: string;
   readAgenda(range: CalendarRange): Promise<CalendarAgendaResult>;
   eventHref?(event: CalendarEvent): string;
+  /** Identifies this supplement's data (for example an org) so the agenda `cacheKey` can remember it too. */
+  cacheId?: string;
 }
 
 export interface CalendarAgendaProps {
@@ -28,6 +31,11 @@ export interface CalendarAgendaProps {
   supplement?: CalendarAgendaSupplement;
   /** Use a chronological list when the host panel has limited space. */
   presentation?: 'timeline' | 'list';
+  /**
+   * Remember the last sources and connected agendas under this localStorage key so the
+   * card paints instantly on the next open while it refreshes in the background.
+   */
+  cacheKey?: string;
 }
 
 /** Use the same agenda density in every resizable cockpit card. */
@@ -60,6 +68,37 @@ function normalizeAgenda(raw: unknown): Agenda {
     typeof item.allDay === 'boolean');
   items.sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.when) - Date.parse(b.when));
   return { state: 'connected', items, account: 'account' in raw && typeof raw.account === 'string' ? raw.account.slice(0, 254) : undefined, more: ('more' in raw && raw.more === true) || raw.items.length > items.length };
+}
+
+type CachedAgendas = Record<string, { agenda: Agenda; savedAt: number }>;
+const agendaCacheLimit = 14;
+const agendaCacheAge = 7 * 24 * 60 * 60 * 1000;
+
+function readAgendaCache(key: string): CachedAgendas {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key + ':agendas') ?? '{}') as unknown;
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as CachedAgendas : {};
+  } catch { return {}; }
+}
+
+function cachedAgenda(key: string | undefined, entry: string): Agenda | undefined {
+  if (!key) return undefined;
+  const cached = readAgendaCache(key)[entry];
+  if (!cached || typeof cached.savedAt !== 'number' || Date.now() - cached.savedAt > agendaCacheAge) return undefined;
+  const agenda = normalizeAgenda(cached.agenda);
+  return agenda.state === 'connected' ? agenda : undefined;
+}
+
+/** Only connected agendas are kept; a disconnected or expired source forgets its entry. */
+function storeAgenda(key: string, entry: string, agenda: Agenda) {
+  try {
+    const all = readAgendaCache(key);
+    if (agenda.state === 'connected') all[entry] = { agenda, savedAt: Date.now() };
+    else if (agenda.state !== 'unavailable') delete all[entry];
+    else return;
+    const kept = Object.entries(all).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, agendaCacheLimit);
+    window.localStorage.setItem(key + ':agendas', JSON.stringify(Object.fromEntries(kept)));
+  } catch { /* Caching is best-effort. */ }
 }
 
 function eventTime(item: CalendarEvent, start: number, end: number) {
@@ -118,7 +157,11 @@ const styles = `
 .zcc-cockpit-calendar .agenda-sources span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--agenda-accent); }
 .zcc-cockpit-calendar .agenda-sources span[data-off]::before { background: var(--agenda-muted); }
 .zcc-cockpit-calendar :is(.agenda-event, .agenda-sources span)[data-supplement] { --agenda-accent: #9474cb; }
-.zcc-cockpit-calendar .agenda-scroll { height: 320px; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--agenda-border); scrollbar-width: thin; }
+.zcc-cockpit-calendar .agenda-scroll {
+  height: 320px; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--agenda-border);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--agenda-muted) 75%, var(--bg-panel, #fff)) transparent;
+}
 .zcc-cockpit-calendar .agenda-grid { position: relative; margin-inline: 52px 9px; border-inline-start: 1px solid var(--agenda-border); }
 .zcc-cockpit-calendar .agenda-hour,
 .zcc-cockpit-calendar .agenda-now { position: absolute; inset-inline: 0; border-top: 1px solid var(--agenda-border); }
@@ -149,6 +192,8 @@ const styles = `
 .zcc-cockpit-calendar .calendar-state { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 10px 13px; border-top: 1px solid var(--agenda-border); }
 .zcc-cockpit-calendar .calendar-state p { margin: 0; color: var(--agenda-muted); font-size: 12px; }
 .zcc-cockpit-calendar .calendar-state button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-color: var(--agenda-border); }
+.zcc-cockpit-calendar .calendar-stencil { padding: 10px 13px; border-top: 1px solid var(--agenda-border); }
+.zcc-cockpit-calendar .calendar-stencil[data-partial="true"] { flex: none; }
 .zcc-cockpit-calendar .agenda-details {
   box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
   padding: 16px; border: 1px solid var(--agenda-border); border-radius: 14px; overflow-wrap: anywhere;
@@ -286,8 +331,8 @@ function DayTimeline({ events, day, end, now, jump, legend, list, serviceName }:
   </>;
 }
 
-export function CalendarAgenda({ client, serviceName = 'Calendar', icon, defaultSourceId, preferenceKey, supplement, presentation = 'timeline' }: CalendarAgendaProps) {
-  const { sources, source, savedSourceUnavailable, select } = useCalendarSources(client, defaultSourceId, preferenceKey);
+export function CalendarAgenda({ client, serviceName = 'Calendar', icon, defaultSourceId, preferenceKey, supplement, presentation = 'timeline', cacheKey }: CalendarAgendaProps) {
+  const { sources, source, savedSourceUnavailable, select } = useCalendarSources(client, defaultSourceId, preferenceKey, cacheKey);
   const [hidePrimary, setHidePrimary] = useState(false);
   const primaryHidden = hidePrimary;
   const sourceId = primaryHidden ? undefined : source?.id;
@@ -302,8 +347,15 @@ export function CalendarAgenda({ client, serviceName = 'Calendar', icon, default
   const currentAuthorization = authorization?.sourceId === sourceId ? authorization : undefined;
   const day = selected ?? today;
   const end = dayStart(new Date(day), 1);
-  const agenda = response?.client === client && response.day === day && response.sourceId === sourceId ? response.agenda : { state: 'loading' as const };
-  const extraAgenda = supplement && (extra?.supplement === supplement && extra.day === day ? extra.agenda : { state: 'loading' as const });
+  const cacheEntry = sourceId + ':' + day;
+  const fresh = response?.client === client && response.day === day && response.sourceId === sourceId ? response.agenda : undefined;
+  // Read the snapshot once per source and day; the fresh response replaces it when it arrives.
+  const stored = useMemo(() => sourceId ? cachedAgenda(cacheKey, cacheEntry) : undefined, [cacheKey, cacheEntry, sourceId]);
+  const agenda: Agenda = fresh ?? stored ?? { state: 'loading' };
+  const extraEntry = supplement?.cacheId && 'supplement:' + supplement.cacheId + ':' + day;
+  const freshExtra = supplement && extra?.supplement === supplement && extra.day === day ? extra.agenda : undefined;
+  const storedExtra = useMemo(() => extraEntry ? cachedAgenda(cacheKey, extraEntry) : undefined, [cacheKey, extraEntry]);
+  const extraAgenda: Agenda | undefined = supplement && (freshExtra ?? storedExtra ?? { state: 'loading' });
 
   useEffect(() => {
     const syncClock = () => setNow(Date.now());
@@ -321,21 +373,29 @@ export function CalendarAgenda({ client, serviceName = 'Calendar', icon, default
     if (!sourceId) return;
     let active = true;
     void Promise.resolve().then(() => client.readAgenda(sourceId, { start: day, end })).then(
-      raw => { if (active) setResponse({ client, day, sourceId, agenda: normalizeAgenda(raw) }); },
+      raw => {
+        const next = normalizeAgenda(raw);
+        if (cacheKey) storeAgenda(cacheKey, sourceId + ':' + day, next);
+        if (active) setResponse({ client, day, sourceId, agenda: next });
+      },
       () => { if (active) setResponse({ client, day, sourceId, agenda: { state: 'unavailable' } }); }
     );
     return () => { active = false; };
-  }, [client, day, end, revision, sourceId]);
+  }, [cacheKey, client, day, end, revision, sourceId]);
 
   useEffect(() => {
     if (!supplement) return;
     let active = true;
     void Promise.resolve().then(() => supplement.readAgenda({ start: day, end })).then(
-      result => { if (active) setExtra({ supplement, day, agenda: normalizeAgenda(result) }); },
+      result => {
+        const next = normalizeAgenda(result);
+        if (cacheKey && supplement.cacheId) storeAgenda(cacheKey, 'supplement:' + supplement.cacheId + ':' + day, next);
+        if (active) setExtra({ supplement, day, agenda: next });
+      },
       () => { if (active) setExtra({ supplement, day, agenda: { state: 'unavailable' } }); }
     );
     return () => { active = false; };
-  }, [day, end, revision, supplement]);
+  }, [cacheKey, day, end, revision, supplement]);
 
   async function authorize() {
     if (!sourceId || !client.authorize) return;
@@ -372,7 +432,10 @@ export function CalendarAgenda({ client, serviceName = 'Calendar', icon, default
     <span data-off={primaryHidden ? '' : undefined}>{serviceName}{primaryHidden && ' off'}</span>
     <span data-supplement="">{supplement.label}</span>
   </div>;
-  const showTimeline = events.length > 0 || Boolean(jump && (agenda.state === 'connected' || supplement));
+  const primaryLoading = !primaryHidden && (source || !sources) && agenda.state === 'loading';
+  const secondaryLoading = extraAgenda?.state === 'loading';
+  const loadingLabel = primaryLoading ? serviceName : secondaryLoading ? supplement?.label : undefined;
+  const showTimeline = events.length > 0 || Boolean(!loadingLabel && jump && (agenda.state === 'connected' || supplement));
   const options = sources?.map(item => ({ value: item.id, label: item.label, description: item.description })) ?? [];
   if ((supplement || primaryHidden) && options.length) options.push({ value: primaryOff, label: serviceName + ' off', description: undefined });
   const supplementalFailure = extraAgenda && extraAgenda.state !== 'loading' && extraAgenda.state !== 'connected';
@@ -414,7 +477,11 @@ export function CalendarAgenda({ client, serviceName = 'Calendar', icon, default
       : legend}
     {agenda.state === 'connected' && agenda.more && <div className="calendar-state"><p>{serviceName} returned a partial agenda.</p></div>}
     {extraAgenda?.state === 'connected' && extraAgenda.more && <div className="calendar-state"><p>{supplement?.label} returned a partial agenda.</p></div>}
-    {extraAgenda?.state === 'loading' && <div className="calendar-state"><p role="status">Loading {supplement?.label}…</p></div>}
+    {loadingLabel && <div className="calendar-stencil" data-partial={events.length > 0}>
+      <CockpitStencil label={`Loading ${loadingLabel}…`}
+        variant={presentation === 'list' || events.length > 0 ? 'rows' : 'timeline'}
+        rows={events.length > 0 ? 1 : 3} />
+    </div>}
     {supplementalFailure && <div className="calendar-state">
       <p role="status">{supplement?.label} meetings are unavailable.</p>
       <button type="button" aria-label={'Retry ' + supplement?.label} onClick={() => setRevision(value => value + 1)}><RefreshCw size={13} /> Retry</button>
@@ -422,7 +489,6 @@ export function CalendarAgenda({ client, serviceName = 'Calendar', icon, default
     {((agenda.state === 'connected' && !agenda.more && (!extraAgenda || extraAgenda.state === 'connected')) ||
       (primaryHidden && extraAgenda?.state === 'connected')) && !events.length && !(extraAgenda?.state === 'connected' && extraAgenda.more) &&
       <div className="calendar-state"><p>No events {day === today ? 'today' : 'on this day'}.</p></div>}
-    {!primaryHidden && (source || !sources) && agenda.state === 'loading' && <div className="calendar-state"><p role="status">Loading {serviceName}…</p></div>}
     {!primaryHidden && sources && !source && <div className="calendar-state"><p role="status">{savedSourceUnavailable
       ? 'Your selected Calendar source is unavailable. Choose an installed source to switch.'
       : sources.length ? 'Choose a Calendar source to display events.' : 'Install a Calendar connector to display events.'}</p></div>}
