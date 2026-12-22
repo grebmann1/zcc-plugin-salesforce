@@ -8,5 +8,5 @@ const client = createPluginCalendarClient(callPluginRpc, directSource);
 export function GoogleCalendarAgenda({ supplement, compact }: { supplement?: CalendarAgendaSupplement; compact?: boolean }) {
   return <CalendarAgenda client={client} serviceName="Google Calendar"
     icon={<img src={googleCalendarLogo} width={20} height={20} alt="" />}
-    defaultSourceId={directSource.id} preferenceKey="zcc:calendar-source:v1" supplement={supplement} presentation={compact ? 'list' : 'timeline'} />;
+    defaultSourceId={directSource.id} preferenceKey="zcc:calendar-source:v1" cacheKey="zcc:calendar-cache:v1" supplement={supplement} presentation={compact ? 'list' : 'timeline'} />;
 }

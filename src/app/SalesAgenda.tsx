@@ -41,6 +41,7 @@ export function SalesCalendar({ pluginId, org, scope, refreshedAt, compact }: Sa
     if (!orgId || !origin) return;
     return {
       label: 'Salesforce',
+      cacheId: JSON.stringify(['salesforce', orgId, scope]),
       async readAgenda({ start, end }) {
         const reply = await callPluginRpc(pluginId, 'sales.agenda', {
           orgId, scope, firstDay: localDay(new Date(start)), start, end, section: 'events'
@@ -76,7 +77,7 @@ export function UpcomingCloses({ pluginId, org, scope, today, refreshedAt, resiz
   const shown = expanded || resized ? items : items.slice(0, closePreviewLimit);
   return <section className="sf-sales-card sf-sales-closes" aria-label="Upcoming closes">
     <header className="sf-cockpit-head"><h2>Upcoming closes</h2><p>Next 7 days</p></header>
-    {busy && <p className="sf-sales-empty" role="status">Loading opportunity close dates…</p>}
+    {busy && !data && <p className="sf-sales-empty" role="status">Loading opportunity close dates…</p>}
     {(error || data?.unavailable) && <p className="sf-sales-empty" role="status">Opportunity close dates are unavailable.</p>}
     {data && !data.unavailable && !items.length && <p className="sf-sales-empty">No open opportunities close in the next 7 days.</p>}
     <div className="sf-sales-cockpit-rows">{shown.map(item => <button type="button" className="sf-sales-row sf-sales-close-row" key={item.id}
