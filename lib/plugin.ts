@@ -100,8 +100,6 @@ import { parseAgentScriptSource } from './agent-script-parse.js';
 import { readProjectAction } from './action-source.js';
 import { OrgSourceReader } from './org-source.js';
 import { projectSourceApiVersion } from './org-retrieve.js';
-import { visualizeFlowSnapshot } from './flow-visualizer.js';
-import { isAgentScriptLspQuery, queryAgentScriptLsp } from './agent-script-lsp.js';
 import { AGENT_SCRIPT_EXAMPLES } from './agent-script-model.js';
 import { guardrailCli, guardrailUsage } from './guardrail-cli.js';
 import { approvalRunMode } from './approval-run-mode.js';
@@ -582,7 +580,10 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
         ? await orgSources.read(await connections.connect(), target, projectSourceApiVersion(sourceRoot, deps))
         : readProjectAction(sourceRoot, target, deps, rpcString(args, 'candidate') || undefined);
       if (args && typeof args === 'object' && 'visualize' in args && args.visualize === true && target.startsWith('flow://') && data.status === 'ready') {
-        try { data.visualization = await visualizeFlowSnapshot(data); }
+        try {
+          const { visualizeFlowSnapshot } = await import('./flow-visualizer.js');
+          data.visualization = await visualizeFlowSnapshot(data);
+        }
         catch (error) { data.visualizationError = error instanceof Error ? error.message : 'The Flow visualizer is unavailable.'; }
       }
       return { ok: true, data };
@@ -764,6 +765,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     const query = args && typeof args === 'object' && 'query' in args ? (args as { query?: unknown }).query : undefined;
     const line = args && typeof args === 'object' && 'line' in args ? (args as { line?: unknown }).line : undefined;
     const column = args && typeof args === 'object' && 'column' in args ? (args as { column?: unknown }).column : undefined;
+    const { isAgentScriptLspQuery, queryAgentScriptLsp } = await import('./agent-script-lsp.js');
     const result = queryAgentScriptLsp({
       source,
       dialect,
@@ -1112,7 +1114,9 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     const provider = await selectedProvider();
     const toolkitInstructions = provider === 'builtin' ? '' : '\nSalesforce toolkit: use sf_tools list, then describe and call. sf_flow, code_analyzer and sf_metadata are available directly. Context and authorization come from the host; never supply workspace, target_org or allowEffects. Saved evidence uses runId/resumeId, not paths.';
     if (!shouldContributeConstitution({
-      defaultOrg: contexts.current()?.targetSource === 'project' ? snapshot.defaultOrg : (await readSharedSettings()).defaultOrg,
+      // This scope has fallback disabled and accepts only a project ID. Its
+      // snapshot already holds the project target or the shared setting.
+      defaultOrg: snapshot.defaultOrg,
       dxProject: isDxProject(snapshot.projectRoot, deps.exists)
     })) {
       return ctx.projectId ? { tools: providerTools(provider, false), skills: provider === 'builtin' ? [] : ['salesforce-toolkit'], instructions: 'Salesforce local authoring is available: use sf_workbench capabilities, then draft.create. Org actions require selecting a connected org.' + toolkitInstructions } : {};
@@ -1700,6 +1704,7 @@ async function runAgentDiagnose(
     if (!('projectRoot' in loaded)) return loaded;
     if (!loaded.bundle) return fail('not_found', `Agentforce bundle not found: ${plan.apiName ?? plan.path}`);
     const file = readAgentFile(loaded.projectRoot, loaded.bundle.path, deps);
+    const { queryAgentScriptLsp } = await import('./agent-script-lsp.js');
     const queried = queryAgentScriptLsp({
       source: file.content,
       dialect: snapshot.agentScriptDialect,
