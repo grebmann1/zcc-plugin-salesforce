@@ -181,6 +181,12 @@ it('pans near the edge during a drag and restores the last saved view when the p
 
 it('hides and restores available cards using the Sales View’s saved visibility', () => {
   const wide = render(<SalesCockpitLayout {...props} />);
+  expect(screen.getByRole('button', { name: 'Select tool' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hand tool' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cards' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Fit visible cards' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Canvas controls' }));
+  expect(screen.getByRole('button', { name: 'Fit visible cards' })).toBeTruthy();
   fireEvent.click(button('Cards'));
   const menu = within(screen.getByRole('region', { name: 'Cards' }));
   fireEvent.click(menu.getByRole('checkbox', { name: 'Opportunities' }));
@@ -190,6 +196,7 @@ it('hides and restores available cards using the Sales View’s saved visibility
   width = 390;
   render(<SalesCockpitLayout {...props} closes={undefined} />);
   expect(card('opportunities')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Canvas controls' }));
   fireEvent.click(button('Cards'));
   const restoredMenu = within(screen.getByRole('region', { name: 'Cards' }));
   expect((restoredMenu.getByRole('checkbox', { name: 'Opportunities' }) as HTMLInputElement).checked).toBe(false);
