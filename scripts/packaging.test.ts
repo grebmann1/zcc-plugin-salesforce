@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,10 +10,13 @@ const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'salesforce-release-')); roots.push(root);
-  const pkg = { name: '@zcc-ext/salesforce', version: '0.1.0', zcc: { server: './server.mjs', app: './app.js', skills: ['skills'], extra: { runtimeAssets: ['playground/dist', 'flow-visualizer', 'toolkit-runtime'] } } };
+  const pkg = { imports: { '#salesforce-toolkit': './toolkit-runtime/sdk.mjs' }, name: '@zcc-ext/salesforce', version: '0.1.0', zcc: { host: './dist/host.js', server: './server.mjs', app: './app.js', skills: ['skills'], extra: { runtimeAssets: ['playground/dist', 'flow-visualizer', 'toolkit-runtime'] } } };
   await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
-  for (const dir of ['skills', 'playground/dist', 'flow-visualizer', 'toolkit-runtime', 'licenses']) await mkdir(join(root, dir), { recursive: true });
+  for (const dir of ['dist', 'skills', 'playground/dist', 'flow-visualizer', 'toolkit-runtime', 'licenses']) await mkdir(join(root, dir), { recursive: true });
   for (const file of ['app.js', 'server.mjs', 'app.meta.json', 'server.meta.json', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt', 'flow-visualizer/light.html', 'flow-visualizer/dark.html', 'playground/dist/index.html', 'toolkit-runtime/sdk.mjs']) await writeFile(join(root, file), 'fixture');
+  const host = 'export default function setup() {}';
+  await writeFile(join(root, 'dist/host.js'), host);
+  await writeFile(join(root, 'dist/host.meta.json'), JSON.stringify({ artifactDigest: createHash('sha256').update(host).digest('hex') }));
   return { root, pkg };
 }
 describe('standalone release', () => {
@@ -61,7 +65,18 @@ describe('standalone release', () => {
     const { root, pkg } = await fixture(); await writeFile(join(root, 'package.json'), JSON.stringify({ ...pkg, [key]: {} }));
     expect(() => checkPackage(root)).toThrow(`Unexpected ${key}`);
   });
-  it.each(['app.js', 'flow-visualizer/light.html', 'toolkit-runtime/sdk.mjs', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt'])('rejects missing %s', async file => {
+  it('refuses a toolkit binding outside the packaged runtime', async () => {
+    const { root, pkg } = await fixture();
+    pkg.imports['#salesforce-toolkit'] = './other.mjs';
+    await writeFile(join(root, 'package.json'), JSON.stringify(pkg));
+    expect(() => checkPackage(root)).toThrow('Invalid toolkit binding');
+  });
+  it('rejects a host bundle that no longer matches its metadata', async () => {
+    const { root } = await fixture();
+    await writeFile(join(root, 'dist/host.js'), 'export default null;');
+    expect(() => checkPackage(root)).toThrow('Host artifact digest mismatch');
+  });
+  it.each(['dist/host.js', 'dist/host.meta.json', 'app.js', 'flow-visualizer/light.html', 'toolkit-runtime/sdk.mjs', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt'])('rejects missing %s', async file => {
     const { root } = await fixture(); await rm(join(root, file)); expect(() => checkPackage(root)).toThrow('Missing');
   });
   it.each(['node_modules', '.git', '.env'])('rejects leaked %s', async file => {

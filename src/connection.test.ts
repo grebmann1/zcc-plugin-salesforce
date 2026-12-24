@@ -41,6 +41,14 @@ function deps(handlers: {
 }
 
 describe('connection manager', () => {
+  it('explains denied Keychain access without disclosing the CLI payload', async () => {
+    const manager = new ConnectionManager(deps({ exec: () => ({
+      code: 1, stdout: 'PRIVATE', stderr: 'spawn /usr/bin/security EACCES'
+    }) }), async () => ({ defaultOrg: 'dev', apiVersion: '62.0' }));
+    await expect(manager.listOrgs()).rejects.toThrow(/macOS Keychain/);
+    await expect(manager.connect({ alias: 'dev' })).rejects.toThrow(/macOS Keychain/);
+  });
+
   beforeEach(() => {
     vi.stubEnv('SF_TARGET_ORG', '');
     vi.stubEnv('SFDX_DEFAULTUSERNAME', '');

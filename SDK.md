@@ -113,6 +113,7 @@ file). Keep that import path so consumers do not change.
 | `lib/connection.ts` | CLI org display, cache, alias, 401 retry |
 | `lib/guardrail.ts` | Fail-closed `confirm()` |
 | `lib/org-resolution.ts` | Alias precedence, `publicOrgView` |
+| `lib/sf-launch.ts` | CLI entry resolution and credential error classification |
 | `lib/sf-cli.ts` | `sf` spawn + REST transport |
 | `lib/soql-query-more.ts` | Query locator confinement |
 | `lib/soql-api-error.ts` | `parseApiError` |
@@ -121,7 +122,7 @@ file). Keep that import path so consumers do not change.
 | `lib/node-deps.ts` | Node `SalesforceDeps` (CLI + fetch + fs) |
 | `lib/doctor.ts` | `doctor()` — still probes Agentforce; trim or keep |
 
-**Stay in this plugin** (ZCC product): `lib/plugin.ts`, `app.tsx`, playground,
+**Stay in this plugin** (ZCC product): `lib/plugin.ts`, `session.ts`, `host.ts`, `app.tsx`, playground,
 `soql-explorer.ts`, Apex/LWC/Agentforce tools, RPC, skills.
 
 **Tests that travel with the kernel:** `src/sdk.test.ts`, `connection.test.ts`,

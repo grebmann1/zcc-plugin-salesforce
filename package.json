@@ -3,6 +3,7 @@
   "version": "0.1.8",
   "private": true,
   "type": "module",
+  "imports": { "#salesforce-toolkit": "./toolkit-runtime/sdk.mjs" },
   "description": "Salesforce project workbench for ZCC: connected orgs, SOQL, Apex, deployments, Agentforce, and reusable native side panels.",
   "engines": {
     "zcc": ">=2.5.0",
@@ -24,7 +25,24 @@
     "branding": {
       "icon": "Cloud"
     },
+    "sandbox": {
+      "net": true,
+      "exec": [
+        "sf"
+      ],
+      "fs": {
+        "read": [
+          "~/.local/lib/node_modules/@salesforce/cli",
+          "~/.local/share/sf",
+          "~/.config/sf",
+          "~/.sf",
+          "~/.sfdx/alias.json",
+          "~/.local/bin/sf"
+        ]
+      }
+    },
     "server": "./server.ts",
+    "host": "./host.ts",
     "extra": {
       "runtimeAssets": [
         "playground/dist",

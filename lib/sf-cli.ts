@@ -1,3 +1,4 @@
+import { sfLaunch } from './sf-launch.js';
 import { execFile as execFileCb, spawn as spawnChild, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import {
   DEFAULT_API_VERSION,
@@ -47,10 +48,12 @@ export function createExecSf(deps: CliProcessDeps = NODE_CLI_PROCESS): (args: st
 
 function execSf(args: string[], opts?: ExecSfOptions): Promise<ExecResult> {
   return new Promise((resolve) => {
+    const launch = sfLaunch(args);
     execFileCb(
-      'sf',
-      args,
+      launch.command,
+      launch.args,
       {
+        env: { ...process.env, SF_DISABLE_LOG_FILE: 'true', SFDX_DISABLE_LOG_FILE: 'true', SF_DISABLE_TELEMETRY: 'true', SF_SKIP_NEW_VERSION_CHECK: 'true' },
         timeout: opts?.timeoutMs ?? SF_CLI_TIMEOUT_MS,
         maxBuffer: MAX_BUFFER,
         windowsHide: true,

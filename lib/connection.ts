@@ -1,3 +1,4 @@
+import { sfKeychainError } from './sf-launch.js';
 import { DEFAULT_API_VERSION, type PublicListedOrg, type ResolvedOrg, type SalesforceDeps, type SalesforceRequestInit } from './types.js';
 import { envTargetOrg, resolveTargetOrgAlias } from './org-resolution.js';
 import { readJsonObject } from './dx-project.js';
@@ -68,7 +69,7 @@ export class ConnectionManager {
     }
     const payload = readJsonObject(result.stdout);
     if (result.code !== 0 || !payload?.result || typeof payload.result !== 'object' || (payload.status !== undefined && payload.status !== 0)) {
-      throw new ConnectionError('Could not read Salesforce CLI connections. Check the CLI, then try again.', 'orgs_failed');
+      throw new ConnectionError(sfKeychainError(result) || 'Could not read Salesforce CLI connections. Check the CLI, then try again.', 'orgs_failed');
     }
     return parseOrgList(result.stdout);
   }
@@ -130,7 +131,7 @@ export class ConnectionManager {
     }
     if (result.code !== 0) {
       throw new ConnectionError(
-        result.stderr.trim() || result.stdout.trim() || `sf org display failed (${result.code})`,
+        sfKeychainError(result) || result.stderr.trim() || result.stdout.trim() || `sf org display failed (${result.code})`,
         'org_display_failed'
       );
     }

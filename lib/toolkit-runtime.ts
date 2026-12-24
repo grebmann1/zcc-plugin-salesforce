@@ -1,17 +1,16 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import type { ToolkitRuntime } from './tool-provider-contract.js';
 
-/** One optional dependency boundary. Built-in tools never import the toolkit. */
-export function toolkitRuntimeLoader(moduleUrl = import.meta.url): () => Promise<ToolkitRuntime> {
+/** The package binds this lazy import to one pinned, separately built SDK. */
+export function toolkitRuntimeLoader(): () => Promise<ToolkitRuntime> {
   let loading: Promise<ToolkitRuntime> | undefined;
   return () => {
-    loading ??= (async () => {
-      const url = ['./toolkit-runtime/sdk.mjs', '../toolkit-runtime/sdk.mjs']
-        .map(path => new URL(path, moduleUrl)).find(url => existsSync(fileURLToPath(url)));
-      if (!url) throw Error('Salesforce toolkit runtime is missing. Rebuild or reinstall the Salesforce plugin.');
-      return await import(/* @vite-ignore */ url.href) as ToolkitRuntime;
-    })().catch(error => { loading = undefined; throw error; });
+    loading ??= import('#salesforce-toolkit').catch(error => {
+      loading = undefined;
+      if (error?.code === 'ERR_MODULE_NOT_FOUND' || error?.code === 'ERR_PACKAGE_IMPORT_NOT_DEFINED') {
+        throw Error('Salesforce toolkit runtime is missing. Rebuild or reinstall the Salesforce plugin.');
+      }
+      throw error;
+    });
     return loading;
   };
 }
