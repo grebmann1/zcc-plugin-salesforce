@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import type { ZccPluginApi } from '@zana-ai/zcc-plugin-sdk/server';
 import setup from '../host.js';
-import { withSession } from '../lib/session.js';
+import { withSession } from '../session.js';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
 const mock = vi.mocked(execFile);

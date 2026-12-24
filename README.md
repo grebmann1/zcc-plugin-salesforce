@@ -523,6 +523,8 @@ Cases can declare `prerequisites: ["Account selected", "Address form saved"]`. T
 
 ## Sandbox compatibility
 
+The optional toolkit loads through the fixed package import `#salesforce-toolkit`. The release check verifies that it resolves to the bundled SDK. The toolkit build verifies the pinned archive and catalog and rejects unbundled third-party imports.
+
 ### macOS Keychain and the Salesforce CLI
 
 On macOS the plugin uses the primary Zana machine's installed Salesforce CLI for the org list, org details and session access for authenticated API calls. Project commands keep their existing execution path. The CLI can renew its own session during a request. The host accepts only these operations and does not give the plugin worker permission to run the general Keychain utility. If the primary machine is offline, reconnect it before trying again. Other operating systems keep the existing CLI path.

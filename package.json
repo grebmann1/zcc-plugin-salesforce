@@ -3,6 +3,7 @@
   "version": "0.1.8",
   "private": true,
   "type": "module",
+  "imports": { "#salesforce-toolkit": "./toolkit-runtime/sdk.mjs" },
   "description": "Salesforce project workbench for ZCC: connected orgs, SOQL, Apex, deployments, Agentforce, and reusable native side panels.",
   "engines": {
     "zcc": ">=2.5.0",

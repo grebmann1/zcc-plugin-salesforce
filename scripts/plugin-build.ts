@@ -115,6 +115,8 @@ export async function buildPluginServer(root: string, hostVersion: string) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   await build({ entryPoints: [join(root, 'server.ts')], outfile: join(root, 'server.mjs'), bundle: true,
     format: 'esm', platform: 'node', target: 'node22', minify: true,
+    // The toolkit has its own packaged assets and resolves them relative to import.meta.url.
+    external: ['#salesforce-toolkit'],
     banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' } });
   writeFileSync(join(root, 'server.meta.json'), JSON.stringify(artifactMeta(pkg, hostVersion), null, 2) + '\n');
 }

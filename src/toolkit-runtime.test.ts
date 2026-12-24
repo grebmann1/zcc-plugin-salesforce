@@ -3,9 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
-import { toolkitRuntimeLoader } from '../lib/toolkit-runtime.js';
+import { build } from 'esbuild';
+import type { toolkitRuntimeLoader } from '../lib/toolkit-runtime.js';
 import { AGENT_SCRIPT_EXAMPLES } from '../lib/agent-script-model.js';
 import { buildToolkitRuntime } from '../scripts/build-toolkit.mjs';
+async function isolatedLoader(dir: string) {
+  const { imports } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'module', imports }));
+  const outfile = join(dir, 'loader.mjs');
+  await build({ entryPoints: [join(import.meta.dirname, '../lib/toolkit-runtime.ts')], outfile, platform: 'node', format: 'esm', target: 'node22' });
+  const mod = await import(pathToFileURL(outfile).href) as { toolkitRuntimeLoader: typeof toolkitRuntimeLoader };
+  return mod.toolkitRuntimeLoader();
+}
 const dirs: string[] = [];
 afterEach(async () => { await Promise.all(dirs.splice(0).map(p => rm(p, { recursive: true, force: true }))); });
 it('executes real SDK with packaged assets outside the source tree and reads evidence', async () => {
@@ -29,7 +38,7 @@ modality voice:
 start_agent main:
   description: "Main"
 `);
-  const load = toolkitRuntimeLoader(pathToFileURL(join(dir, 'server.mjs')).href);
+  const load = await isolatedLoader(dir);
   const runtime = await load(); expect(await load()).toBe(runtime);
   const options = { workspace, artifactDir: join(dir, 'evidence'), allowEffects: false, signal: new AbortController().signal, timeoutMs: 60_000 };
   for (const [name, input] of [
@@ -51,9 +60,9 @@ start_agent main:
     if (name === 'sf_metadata') expect(await readFile(result.artifacts[0]?.path ?? result.data.manifest, 'utf8')).toContain('ApexClass');
   }
 }, 120_000);
-it('retries a missing optional runtime after it is built and supports source module location', async () => {
+it('retries the fixed optional runtime after a missing asset is restored', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'sf-loader-')); dirs.push(dir);
-  const loader = toolkitRuntimeLoader(pathToFileURL(join(dir, 'lib', 'runtime.ts')).href);
+  const loader = await isolatedLoader(dir);
   await expect(loader()).rejects.toThrow(/missing/);
   await mkdir(join(dir, 'toolkit-runtime')); await writeFile(join(dir, 'toolkit-runtime/sdk.mjs'), 'export const marker = true;');
   expect(await loader()).toMatchObject({ marker: true });

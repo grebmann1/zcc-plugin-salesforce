@@ -1,5 +1,5 @@
 import type { ZccPluginApi } from '@zana-ai/zcc-plugin-sdk/server';
-import { withSession } from './lib/session.js';
+import { withSession } from './session.js';
 import { createNodeDeps } from './lib/node-deps.js';
 import { createSalesforcePlugin } from './lib/plugin.js';
 

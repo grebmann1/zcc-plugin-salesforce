@@ -1,5 +1,5 @@
 import type { ZccPluginApi } from '@zana-ai/zcc-plugin-sdk/server';
-import type { SalesforceDeps } from './types.js';
+import type { SalesforceDeps } from './lib/types.js';
 
 type SessionHost = {
   experimental_client(): { call(method: string, input: unknown, options: { hostId: string; timeoutMs: number }): Promise<unknown> };
