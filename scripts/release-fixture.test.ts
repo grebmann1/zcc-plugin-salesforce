@@ -17,3 +17,13 @@ it('copies the compiled runtime and assets into the isolated profile', async () 
     expect(await readFile(join(folder, 'assets', 'app.js'), 'utf8')).toBe('export default {};');
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+it('includes the real CLI host for Studio transport fixtures', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'salesforce-source-'));
+  try {
+    const source = join(home, 'source'); await mkdir(source);
+    await writeFile(join(source, 'package.json'), JSON.stringify({ zcc: { server: './server.ts', host: './host.ts' } }));
+    const folder = await prepareReleaseFixture(home, source);
+    expect(await readFile(join(folder, 'host.ts'), 'utf8')).toBe(await readFile(new URL('../host.ts', import.meta.url), 'utf8'));
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
