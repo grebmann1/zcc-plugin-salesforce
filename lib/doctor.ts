@@ -1,3 +1,4 @@
+import { sfKeychainError } from './sf-launch.js';
 import type { DoctorReport, PluginSettingsValues, SalesforceDeps } from './types.js';
 import { isDxProject } from './dx-project.js';
 import { publicOrgView } from './org-resolution.js';
@@ -66,17 +67,20 @@ export async function runDoctor(
     };
   }
 
-  const listed = parseOrgList((await deps.execSf(['org', 'list', '--json'])).stdout);
+  const inventory = await deps.execSf(['org', 'list', '--json']);
+  const listed = parseOrgList(inventory.stdout);
   const alias = settings.defaultOrg.trim() || listed.find((row) => row.isDefault)?.alias || null;
   let org = null;
-  let cliError: string | null = null;
+  let cliError: string | null = !alias && inventory.code !== 0
+    ? sfKeychainError(inventory) ?? 'Could not read Salesforce CLI connections. Check the primary machine and saved sign-in.'
+    : null;
   if (alias) {
     const display = await deps.execSf(['org', 'display', '--json', '--target-org', alias]);
     if (display.code === 0) {
       const resolved = parseOrgDisplay(display.stdout, alias, settings.apiVersion);
       org = resolved ? publicOrgView(resolved) : null;
     } else {
-      cliError = display.stderr.trim() || display.stdout.trim() || 'sf org display failed';
+      cliError = sfKeychainError(display) || display.stderr.trim() || display.stdout.trim() || 'sf org display failed';
     }
   }
 

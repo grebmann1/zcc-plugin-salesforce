@@ -28,6 +28,27 @@ function deps(exec: SalesforceDeps['execSf']): SalesforceDeps {
 }
 
 describe('doctor', () => {
+  it('reports an unavailable roster without returning private CLI details', async () => {
+    const report = await runDoctor(deps(async args => args[0] === 'org'
+      ? { code: 1, stdout: 'PRIVATE', stderr: 'PRIVATE' }
+      : { code: 0, stdout: 'sf/2.0', stderr: '' }), {
+      defaultOrg: '', apiVersion: '62.0', projectRoot: '', agentScriptDialect: 'agentforce'
+    });
+    expect(report.cliError).toContain('Could not read Salesforce CLI connections');
+    expect(formatDoctor(report)).not.toContain('PRIVATE');
+  });
+
+  it.each(['', 'dev'])('distinguishes blocked Keychain access for default org "%s"', async defaultOrg => {
+    const report = await runDoctor(deps(async args => args[0] === 'org'
+      ? { code: 1, stdout: '', stderr: 'spawn EPERM at KeychainAccess.getPassword (PRIVATE)' }
+      : { code: 0, stdout: 'sf/2.0', stderr: '' }), {
+      defaultOrg, apiVersion: '62.0', projectRoot: '', agentScriptDialect: 'agentforce'
+    });
+    expect(report.cliOk).toBe(true);
+    expect(report.cliError).toContain('macOS Keychain');
+    expect(formatDoctor(report)).not.toContain('PRIVATE');
+  });
+
   it('reports a missing CLI without probing Salesforce APIs', async () => {
     const report = await runDoctor(deps(async () => ({ code: 127, stdout: '', stderr: '' })), {
       defaultOrg: 'dev',

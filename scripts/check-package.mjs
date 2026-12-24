@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,9 @@ export function checkPackage(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.name, '@zcc-ext/salesforce');
   assert.equal(pkg.zcc.server, './server.mjs');
+  assert.equal(pkg.zcc.host, './dist/host.js');
+  const meta = JSON.parse(readFileSync(join(root, 'dist/host.meta.json'), 'utf8'));
+  assert.equal(meta.artifactDigest, createHash('sha256').update(readFileSync(join(root, pkg.zcc.host))).digest('hex'));
   for (const key of ['scripts', 'dependencies', 'devDependencies', 'exports']) assert.equal(pkg[key], undefined, `Unexpected ${key}`);
   for (const path of [pkg.zcc.server, pkg.zcc.app, 'app.meta.json', 'server.meta.json', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt', ...pkg.zcc.skills, ...pkg.zcc.extra.runtimeAssets, 'flow-visualizer/light.html', 'flow-visualizer/dark.html', 'playground/dist/index.html', 'toolkit-runtime/sdk.mjs']) assert(existsSync(join(root, path)), `Missing ${path}`);
   function walk(dir) {

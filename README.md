@@ -520,3 +520,9 @@ The judge accepts up to 320,000 source characters within a 440,000-character tot
 **Save evaluation report** in Files splits large reports into complete JSON arrays without dropping rows, subject to workspace storage limits. **Download evaluation report** downloads one complete JSON document, including reports too large to save in Files.
 
 Cases can declare `prerequisites: ["Account selected", "Address form saved"]`. They remain **Setup required** until the user confirms preparation for that view session. Message replay does not submit forms, load arbitrary replay JSON as mock configuration, or finish asynchronous backend work. Org replay export requires a prepared Simulate run matching the current case and source. Simulated signature output does not prove live delivery.
+
+## Sandbox compatibility
+
+### macOS Keychain and the Salesforce CLI
+
+On macOS the plugin uses the primary Zana machine's installed Salesforce CLI for the org list, org details and session access for authenticated API calls. Project commands keep their existing execution path. The CLI can renew its own session during a request. The host accepts only these operations and does not give the plugin worker permission to run the general Keychain utility. If the primary machine is offline, reconnect it before trying again. Other operating systems keep the existing CLI path.
