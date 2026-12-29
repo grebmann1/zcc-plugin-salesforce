@@ -65,7 +65,12 @@ it('keeps the agent schemas aligned with the pinned SDK without loading it on re
   const help = await f.harness.cli!.run(['--help'], { pluginId: 'salesforce', argv: [], projectId: 'p' });
   for (const name of ['sf_search', 'sf_execute'] as const) {
     expect(help.stdout).toContain(name);
-    expect(f.tool(name).inputSchema).toEqual(pair[name].inputSchema);
+    const schema = structuredClone(f.tool(name).inputSchema) as any;
+    if (name === 'sf_execute') {
+      expect(schema.properties.saveManifest.type).toBe('string');
+      delete schema.properties.saveManifest;
+    }
+    expect(schema).toEqual(pair[name].inputSchema);
   }
   expect(f.load).not.toHaveBeenCalled();
 });
@@ -167,4 +172,19 @@ it('broadcasts the Workbench retrieve completion only after approval and committ
   expect(f.harness.published.filter(row => row.event === 'sf.studio.changed')).toEqual([]);
   f.harness.submitInteraction({ approved: true });
   await vi.waitFor(() => expect(f.harness.published).toContainEqual({ event: 'sf.studio.changed', payload: { projectId: 'p', kind: 'files' } }));
+});
+
+it('requires a real single-use interaction for a Code Mode manifest even on repeated requests', async () => {
+  const f = await setup(true);
+  const ctx = { projectId: 'p', threadId: 't', signal: new AbortController().signal };
+  const input = { code:'return [{type:"ApexClass",fullName:"Review"}]', saveManifest:'new.xml' };
+  const approval = vi.spyOn(f.zcc.ui,'requestInput');
+  for (const approved of [false,true]) {
+    const pending = f.tool('sf_execute').execute(input,ctx);
+    await vi.waitFor(() => expect(approval).toHaveBeenCalledTimes(approved ? 2 : 1), {timeout:7000});
+    expect(approval).toHaveBeenLastCalledWith(expect.objectContaining({requireHuman:true,
+      payload:expect.objectContaining({reuse:'once',preview:expect.stringContaining('<members>Review</members>')})}));
+    f.harness.submitInteraction({ approved });
+    expect(await pending).toMatchObject(approved ? {ok:true,manifest:'new.xml'} : {ok:false,code:'refused'});
+  }
 });

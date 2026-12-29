@@ -1,6 +1,6 @@
 ---
 name: salesforce-toolkit
-description: Use the optional sf-agentic-tools provider for Salesforce, Agent Script, Flow, Code Analyzer, metadata and Data 360 operations through Zana’s scoped gateway and read-only SF-PI Code Mode.
+description: Use the optional sf-agentic-tools provider for Salesforce, Agent Script, Flow, Code Analyzer, metadata and Data 360 operations through Zana’s scoped gateway and SF-PI Code Mode.
 ---
 
 # Salesforce toolkit
@@ -15,11 +15,11 @@ Check the method, signature, result fields and permissions. Replace template
 values before use. Ranking alone does not authorize a method. Search is also
 available for remote projects.
 
-Use `sf_execute` with only `code`, a JavaScript or erasable TypeScript async
+Use `sf_execute` with `code`, a JavaScript or erasable TypeScript async
 function body up to 64 KiB. It runs in isolation with no imports, Node APIs or
 direct network access. The host chooses the registered local project and org.
 Only methods marked `permissions.access: "policy"` are eligible. Each call is
-checked at execution time. Use the regular tools for writes, exports and tests.
+checked at execution time. Use the regular tools for org writes, exports and tests.
 
 | Scope | Eligible reads |
 | --- | --- |
@@ -43,6 +43,22 @@ Stay within eight calls per program, including any `await sf.search({query:"..."
 Use at most 25 rows for SOQL sample/run and 25 items for component lists or
 schema search. Return compact JSON up to 24,000 bytes. Include `execution.runId`
 when you need the saved evidence. Never supply host settings or grants.
+
+## Request a local manifest
+
+To request one new XML file, add `saveManifest` to the `sf_execute` input.
+The program must return an array of 1–40 explicit metadata selectors. For example,
+
+```json
+{"code":"return [{type:'ApexClass',fullName:'Review'}]", "saveManifest":"review.xml"}
+```
+
+The program finishes before Zana asks the operator to approve the complete XML
+and destination. Each request requires its own human approval. Filenames start
+with a letter, may contain letters, digits, dashes and underscores, and end in
+`.xml`. They refer to the registered project root. Existing files, links,
+directory paths, arbitrary XML and unattended writes are refused. This creates
+no Salesforce records and does not deploy the manifest.
 
 ## Single actions and evidence
 

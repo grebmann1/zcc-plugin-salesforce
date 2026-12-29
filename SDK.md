@@ -55,8 +55,17 @@ service and its existing `toolCatalog`, `toolDescribe`, `toolInvoke` and
 | --- | --- | --- |
 | `sf_search` | `{query, limit?, offset?}` | Ranked `matches`, `total` and, when available, `nextOffset` |
 | `sf_execute` | `{code}` | The program's returned JSON value |
+| `sf_execute` | `{code, saveManifest}` | After interactive approval, `{ok:true, manifest, count}` for a new local file |
 
-Zana supplies the project, org and cancellation signal. Each eligible read is
+Zana supplies the project, org and cancellation signal. SOQL reads use the
+host's authenticated GET transport. The selected org ID and username are checked
+again on refresh and no credential enters the guest. Tasks with a selected org
+have a 60-second budget including cold session setup. The optional `saveManifest`
+field belongs to the Zana adapter. It sends the returned selectors through the
+SDK's private manifest preview and asks for one human approval before exclusively
+creating that exact XML in the project root. The sandbox has no write grant.
+
+Each eligible read is
 checked against host policy. A program can inspect an action's version-2 result,
 check `ok` and `status`, and return `execution.runId` for later access through
 `sf_tools` with `action: "result.read"`. Keep intermediate data inside the program.

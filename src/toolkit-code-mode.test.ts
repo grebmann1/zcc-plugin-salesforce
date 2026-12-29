@@ -18,19 +18,26 @@ async function fixture() {
   await writeFile(join(bundle, 'tile.js'), 'export default class Tile {}');
   await writeFile(join(child, 'sfdx-project.json'), '{"packageDirectories":[{"path":"force-app","default":true}]}');
   const scope = { ...ctx, workspace, orgAlias: 'example' };
-  const org = { alias: 'example', orgId: 'fixture-id', username: 'fixture@example.invalid', kind: 'sandbox' };
+  const org = { alias: 'example', orgId: 'fixture-id', username: 'fixture@example.invalid', kind: 'sandbox', instanceUrl: 'https://example.invalid', apiVersion: '68.0' };
   const connect = vi.fn(async () => ({ ...org }));
+  const request = vi.fn(async (path: string) => {
+    const body = path === '/sobjects' ? {sobjects:[{name:'Account',queryable:true}]}
+      : path === '/tooling/sobjects' ? {sobjects:[]}
+      : path === '/sobjects/Account/describe' ? {name:'Account',queryable:true,fields:[{name:'Id',type:'id',filterable:true,groupable:true}],childRelationships:[]}
+      : path === '/query/' ? {records:[{Id:'fixture-only'}],totalSize:1,done:true} : {plans:[]};
+    return {org:{...org},response:{status:200,json:body,text:''}};
+  });
   const confirm = vi.fn(async () => ({ approved: true }));
   const provider = vi.fn(async () => 'both' as 'both'|'builtin');
   const resolve = vi.fn(async () => ({...scope}));
   const executionWorkspace = vi.fn(async () => child);
   const adapter = new SalesforceToolkitAdapter({
     provider, scope: resolve, codeScope: resolve, executionWorkspace,
-    sdk: { connect, confirm } as unknown as SalesforceSdk, loadRuntime: async () => real
+    sdk: { connect, confirm, request } as unknown as SalesforceSdk, loadRuntime: async () => real
   });
   cleanups.push(() => adapter.dispose());
   const run = (code: string, signal?: AbortSignal) => adapter.executeCode({code}, {...ctx, signal});
-  return { adapter, run, scope, org, provider, connect, confirm, executionWorkspace, resolve };
+  return { adapter, run, scope, org, provider, connect, confirm, request, executionWorkspace, resolve };
 }
 it('discovers without credentials and projects scoped evidence before guest code can rename it', async () => {
   const f = await fixture();
@@ -108,4 +115,54 @@ it('shares the four-operation limit, propagates cancellation and recovers', asyn
   } finally { pause.resolve({approved:false}); }
   expect(await f.run('return 42')).toBe(42);
   expect(await f.run('return 42', AbortSignal.abort())).toMatchObject({code:'interrupted'});
+});
+
+it('asks separately for each exact private preview and only creates approved local XML', async () => {
+  const f = await fixture();
+  const { readFile, writeFile, symlink, readdir } = await import('node:fs/promises');
+  const file = join(f.scope.workspace, 'review.xml');
+  const input = {code:'return [{type:"ApexClass", fullName:"Demo"}]', saveManifest:'review.xml'};
+  const create = () => f.adapter.executeCode(input,ctx);
+  expect(await f.adapter.executeCode(input,{projectId:'p'})).toMatchObject({code:'refused'});
+  for (const bad of [{saveManifest:'../outside.xml'}, {saveManifest:42}, {code:'return []'}, {code:'return [{type:"ApexClass",fullName:"*",extra:true}]'}, {allowEffects:true}])
+    expect(await f.adapter.executeCode({...input,...bad},ctx)).toMatchObject({code:'INPUT'});
+  expect(f.confirm).not.toHaveBeenCalled();
+  f.confirm.mockResolvedValueOnce({approved:false});
+  expect(await create()).toMatchObject({code:'refused'});
+  expect(await readdir(f.scope.workspace)).not.toContain('review.xml');
+  expect(await create()).toMatchObject({ok:true,manifest:'review.xml',count:1});
+  expect(f.confirm).toHaveBeenCalledTimes(2);
+  const [decision, thread] = f.confirm.mock.calls[1] as any;
+  expect(thread).toBe('t');
+  expect(decision.kind).toBe('org.write');
+  const preview=JSON.parse(decision.preview);
+  expect(preview.destination).toBe(file);
+  expect(preview.xml).toContain('<members>Demo</members>');
+  expect(await readFile(file,'utf8')).toBe(preview.xml);
+  expect(await create()).toMatchObject({code:'INPUT'});
+  await symlink(file,join(f.scope.workspace,'link.xml'));
+  expect(await f.adapter.executeCode({...input,saveManifest:'link.xml'},ctx)).toMatchObject({code:'INPUT'});
+  f.confirm.mockImplementationOnce(async () => {await writeFile(join(f.scope.workspace,'race.xml'),'mine'); return {approved:true};});
+  expect(await f.adapter.executeCode({...input,saveManifest:'race.xml'},ctx)).toMatchObject({code:'INPUT'});
+  expect(await readFile(join(f.scope.workspace,'race.xml'),'utf8')).toBe('mine');
+  f.confirm.mockImplementationOnce(async () => {f.scope.orgAlias='elsewhere';return {approved:true};});
+  expect(await f.adapter.executeCode({...input,saveManifest:'changed.xml'},ctx)).toMatchObject({code:'scope_mismatch'});
+  expect(await readdir(f.scope.workspace)).not.toContain('changed.xml');
+  expect(f.connect).not.toHaveBeenCalled();
+});
+it('executes the packaged SDK query with the host session, binds evidence to that org and denies replay elsewhere', async () => {
+  const f = await fixture();
+  const result = await f.run(`
+    const response = await sf.soql.query.run({query:'SELECT Id FROM Account LIMIT 1'});
+    if (!response.ok) return { error:response.error?.code };
+    return { rows:response.data.result.sample_rows.length, id:response.execution.runId };
+  `);
+  expect(result).toEqual({rows:1,id:expect.any(String)});
+  expect(f.request).toHaveBeenCalledWith('/query/',expect.objectContaining({
+    alias:'example',method:'GET',approvedTarget:{orgId:f.org.orgId,username:f.org.username}
+  }));
+  const read = () => f.adapter.read(result.id,ctx,{pointer:'/data/result/sample_rows/0/Id'});
+  expect((await read()).data.value).toBe('fixture-only');
+  f.org.orgId = 'different';
+  expect(await read()).toMatchObject({code:'scope_mismatch'});
 });

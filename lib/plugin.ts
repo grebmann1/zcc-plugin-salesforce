@@ -1,3 +1,4 @@
+import { manifestNamePattern } from './toolkit-manifest.js';
 import { OrgLoginHistory } from './org-login-history.js';
 import { readCliInput } from './cli-input.js';
 import { join, relative } from 'node:path';
@@ -1022,10 +1023,11 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   });
   zcc.agents.registerTool({
     name: 'sf_execute',
-    description: 'Run one isolated JavaScript or erasable TypeScript function body for read-only Salesforce work. Discover allowed reads via sf_search. Await sf methods and check result.ok. Up to 8 calls including sf.search, 25 rows per query and 24,000 bytes of returned JSON. The host selects the local project and org. No imports, Node APIs, direct network access or writes. Use the regular approved tools for effects.',
+    description: 'Run one isolated JavaScript or erasable TypeScript function body for read-only Salesforce work. Discover allowed reads via sf_search. Await sf methods and check result.ok. Up to 8 calls including sf.search, 25 rows per query and 24,000 bytes of returned JSON. The host selects the local project and org. No imports, Node APIs, network access or direct writes. Optional saveManifest requests a separate one-time approval to create a new local XML manifest from returned metadata entries.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['code'],
       properties: {
+        saveManifest: { type: 'string', pattern: manifestNamePattern, description: 'Optional new project-root XML filename. Return an array of 1–40 {type,fullName} metadata entries. Requires human approval of the exact XML.' },
         code: { type: 'string', minLength: 1, maxLength: 64 * 1024, description: 'Async function body, up to 64 KiB. Await sf calls and return a JSON value.' }
       }
     },
@@ -1152,7 +1154,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   zcc.agents.configure(async (ctx) => contexts.run({ projectId: ctx.projectId }, async () => {
     const snapshot = await readSettings();
     const provider = await selectedProvider();
-    const toolkitInstructions = provider === 'builtin' ? '' : '\nSalesforce toolkit: use sf_tools list, then describe and call. sf_flow, code_analyzer and sf_metadata are available directly. Context and authorization come from the host; never supply workspace, target_org or allowEffects. Use runId/resumeId for saved evidence. For multi-step reads, discover SF-PI methods with sf_search and use sf_execute for policy-enabled reads only. Check permissions and return compact JSON. Use regular tools for writes and approvals.';
+    const toolkitInstructions = provider === 'builtin' ? '' : '\nSalesforce toolkit: use sf_tools list, then describe and call. sf_flow, code_analyzer and sf_metadata are available directly. Context and authorization come from the host; never supply workspace, target_org or allowEffects. Use runId/resumeId for saved evidence. For multi-step reads, discover SF-PI methods with sf_search and use sf_execute for policy-enabled reads only. Check permissions and return compact JSON. Only saveManifest may request one approved local XML export. Use regular tools for other writes.';
     if (!shouldContributeConstitution({
       // This scope has fallback disabled and accepts only a project ID. Its
       // snapshot already holds the project target or the shared setting.

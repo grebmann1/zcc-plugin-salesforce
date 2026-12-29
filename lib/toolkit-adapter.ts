@@ -1,3 +1,5 @@
+import { saveApprovedManifest } from './toolkit-manifest.js';
+import { hostSoqlTransport } from './toolkit-soql.js';
 import { refusalMessage } from './guardrail.js';
 import { mkdtemp, realpath, rm, readdir, lstat, rmdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -234,6 +236,9 @@ export class SalesforceToolkitAdapter {
       const held = new Map<string, SavedRun>();
       const options: CodeModeOptions = {
         workspace: executionWorkspace, artifactDir: taskDir, maxCalls: 8,
+        // The first cold macOS host-session lookup can exceed the SDK's local deadline.
+        ...(scope.orgAlias ? { timeoutMs: 60_000 } : {}),
+        soqlTransport: hostSoqlTransport(this.deps.sdk, () => connection, current),
         readPolicy: {
           methods, maxRows: 25,
           targetOrg: async abort => {
@@ -277,10 +282,24 @@ export class SalesforceToolkitAdapter {
           return publicOutcome(result);
         }
       };
-      const value = await runtime.createCodeModeTools(options).sf_execute.execute(raw, signal);
+      let input = raw;
+      let manifest: unknown;
+      if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'saveManifest')) {
+        const { saveManifest, ...program } = raw as Record<string, unknown>;
+        if (typeof saveManifest !== 'string') return failure('INPUT', 'Expected an XML filename.');
+        manifest = saveManifest;
+        input = program;
+      }
+      const value = await runtime.createCodeModeTools(options).sf_execute.execute(input, signal);
       await checkEvidenceSize(taskDir);
       if (!await current()) return failure('scope_mismatch', 'Project, org or provider changed during execution.');
       signal.throwIfAborted();
+      if (manifest !== undefined) {
+        return await saveApprovedManifest({
+          name: manifest, metadata: value, workspace, root, signal, threadId: context.threadId,
+          current, runtime, sdk: this.deps.sdk
+        });
+      }
       for (const [id, run] of held) this.runs.set(id, run);
       if (held.size) directory = undefined; // Per-run directories are pruned independently.
       return boundedCodeResult(redactToolkitResult(value));

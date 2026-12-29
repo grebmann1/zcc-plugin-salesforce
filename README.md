@@ -188,7 +188,7 @@ never depend on sf-agentic-tools. Other plugins consume `SalesforcePluginSdk`
 from this plugin's `/sdk` export (`toolCatalog`, `toolDescribe`, `toolInvoke`,
 `toolReadResult`) instead of importing toolkit internals.
 
-The pinned v0.3.0 release is vendored with its manifest, SHA-256 and license under
+The pinned v0.3.1 release is vendored with its manifest, SHA-256 and license under
 `vendor/`. `build-toolkit.mjs` verifies it and builds a standalone SDK plus its
 runtime resources; release packages ship `toolkit-runtime`, with no dependency
 on the source checkout or node_modules. CLI prerequisites such as Salesforce CLI
@@ -210,8 +210,10 @@ Search works on remote projects too. A match with `permissions.access` set to
 `policy` is eligible for execution. Zana checks access on every call and supplies
 the project and org. Up to eight calls may run in one program, including searches.
 SOQL sample and run requests are capped at 25 rows. Return at most 24,000 bytes
-of JSON. Use the regular tools for actions requiring approval, including writes
-and exports. See the [toolkit skill](skills/salesforce-toolkit/SKILL.md) for the
+of JSON. A program can return metadata selectors and request a new local XML
+file with `saveManifest`. Zana shows the complete XML and destination for one
+human approval after the program finishes. Existing files cannot be overwritten.
+Use regular tools for org writes, exports and tests. See the [toolkit skill](skills/salesforce-toolkit/SKILL.md) for the
 permitted reads and [SDK notes](SDK.md#code-mode) for the integration boundary.
 
 ## Agentforce Studio
