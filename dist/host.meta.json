@@ -1,0 +1,12 @@
+{
+  "sdkMajor": 1,
+  "sdkVersion": "0.1.0",
+  "artifactFormatVersion": 1,
+  "pluginId": "salesforce",
+  "pluginVersion": "0.2.0",
+  "builtWith": {
+    "zccVersion": "2.5.0",
+    "pluginSdkVersion": "0.1.0"
+  },
+  "artifactDigest": "02467133f7110d1bf1a75526e27436bb970db0489913b92cf80c9298f05fb63e"
+}
