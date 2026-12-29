@@ -34,7 +34,7 @@ const fixtureHome = dirname(__dirname);
 fs.appendFileSync(join(fixtureHome, 'sf-toolkit-trace.jsonl'), JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
 const mode = fs.readFileSync(join(fixtureHome, 'sf-mode'), 'utf8');
 if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'approval-orgs'))) {
-  console.log(JSON.stringify({ result:{ sandboxes:[
+  console.log(JSON.stringify({ status:0, result:{ sandboxes:[
     { alias:'dev-a', username:'a@example.test', orgId:'00Dxx0000000001', isSandbox:true, connectedStatus:'Connected' },
     { alias:'dev-b', username:'b@example.test', orgId:'00Dxx0000000002', isSandbox:true, connectedStatus:'Connected' }
   ] } }));
@@ -44,7 +44,7 @@ if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'ap
   else if(mode === 'timeout') setTimeout(()=>console.log('too late'),20000);
   else console.log(JSON.stringify([{ padding:'Realistic plugin metadata '.repeat(1600), version:'9.8.7-tail' }]));
 } else if(args[0] === '--version') console.log('@salesforce/cli/2.fixture');
-else console.log(JSON.stringify({ result:{ nonScratchOrgs:[] } }));
+else console.log(JSON.stringify({ status:0, result:{ nonScratchOrgs:[] } }));
 `, { mode: 0o700 });
     writeFileSync(join(bin, 'java'), `#!${process.execPath}\nconsole.error('Fixture Java 21');`, { mode: 0o700 });
     writeFileSync(join(bin, 'python3'), `#!${process.execPath}\nprocess.exitCode=1;`, { mode: 0o700 });
@@ -54,6 +54,71 @@ else console.log(JSON.stringify({ result:{ nonScratchOrgs:[] } }));
 });
 test.use({ e2e:true, initialConfig:{ sponsorPromptDismissed:true } });
 test.setTimeout(240_000);
+test('Salesforce toolkit: Code Mode discovers and chains scoped reads through the packaged plugin', async ({ app, home }) => {
+  const project = join(home, 'dx');
+  writeFileSync(join(project, 'sfdx-project.json'), JSON.stringify({
+    packageDirectories: [{ path: 'force-app', default: true }], sourceApiVersion: '67.0'
+  }));
+  for (const name of ['firstTile', 'secondTile']) {
+    const bundle = join(project, 'force-app/main/default/lwc', name);
+    mkdirSync(bundle, { recursive: true });
+    writeFileSync(join(bundle, name + '.js'), `import { LightningElement } from 'lwc';
+export default class Tile extends LightningElement {}`);
+  }
+  const projectId = await app.window.evaluate(async path => {
+    const result = await window.cc.projects.add(path);
+    if (!result.ok) throw Error(result.message);
+    return result.value.id;
+  }, project);
+  const cli = join(process.env.ZCC_HOST_REPO!, 'packages/cli/dist/bin/zcc');
+  const invoke = async (name: 'sf_search' | 'sf_execute', input: unknown, expectedExit = 0) => {
+    const { stdout, exit } = await promisify(execFile)(
+      process.execPath, [cli, 'sf', 'tool', name, '--input', JSON.stringify(input)], {
+        cwd: project, timeout: 45000,
+        env: {
+          ...process.env, HOME: home, ZCC_DATA_DIR: join(home, '.zcc'),
+          ZCC_SERVER_URL: new URL(app.window.url()).origin,
+          ZCC_SESSION_ID: undefined, ZCC_SESSION_TOKEN: undefined,
+          ZCC_THREAD_ID: undefined, BB_THREAD_ID: undefined,
+          ZCC_PROJECT_ID: projectId, BB_PROJECT_ID: undefined
+        }
+      }
+    ).then(({ stdout }) => ({ stdout, exit: 0 }), error => {
+      if (error.code !== 1 || !error.stdout) throw error;
+      return { stdout: error.stdout, exit: error.code };
+    });
+    expect(exit, stdout).toBe(expectedExit);
+    return JSON.parse(stdout);
+  };
+  const match = await invoke('sf_search', { query: 'sf.lwc.component.inspect', limit: 1 });
+  expect(match.matches).toMatchObject([{ method: 'sf.lwc.component.inspect', permissions: { access: 'policy' } }]);
+  const result = await invoke('sf_execute', { code: `
+    const first = await sf.lwc.component.list({limit: 1});
+    if (!first.ok) return { error: first.error };
+    const next = await sf.lwc.component.list({limit: 1, offset: first.data.nextOffset});
+    const name: string = next.data.components[0].name;
+    const inspect = await sf.lwc.component.inspect({component: name});
+    return { count: first.data.components.length, total: first.data.total, name: inspect.data.inspection.bundle.name, execution: inspect.execution };
+  ` });
+  expect(result).toEqual({ count: 1, total: 2, name: 'secondTile', execution: { runId: expect.any(String) } });
+  const read = (pointer: string) => app.window.evaluate(({ projectId, runId, pointer }) =>
+    window.cc.pluginApps.callRpc('salesforce', 'toolkit.run', {
+      projectId, action: 'result.read', runId, pointer
+    }), { projectId, runId: result.execution.runId, pointer });
+  const evidence = await read('/data/inspection/bundle/name');
+  expect(evidence).toMatchObject({ ok: true, data: { value: 'secondTile' } });
+  expect(evidence).toHaveProperty('execution', result.execution);
+  expect(evidence).not.toHaveProperty('output.fullResultFile');
+  expect(await read('/execution/resultFile')).toMatchObject({ ok: false, code: 'refused' });
+  const denied = await invoke('sf_execute', {
+    code: `return await sf.metadata.manifest.write({metadata: [{type: 'ApexClass', fullName: 'Test'}], output_path: 'manifest.xml'})`
+  }, 1);
+  expect(denied).toMatchObject({ ok: false, code: 'AUTHORIZATION' });
+  expect(existsSync(join(project, 'manifest.xml'))).toBe(false);
+  expect(await invoke('sf_execute', { code: 'return 42', allowEffects: true }, 1)).toMatchObject({ ok: false, code: 'INPUT' });
+  expect(await invoke('sf_execute', { code: 'return 42' })).toBe(42);
+});
+
 test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context and removable providers', async ({ app, home }) => {
   const win = app.window;
   expect(await win.evaluate(() => window.cc.extensions.install({ kind:'bundled', id:'salesforce' }))).toMatchObject({ ok:true });
@@ -62,7 +127,7 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   const projectId = await win.evaluate(async path => { const r=await window.cc.projects.add(path); if(!r.ok) throw Error(r.message); return r.value.id; },join(home,'dx'));
   const invoke = (tool:string,input:unknown) => win.evaluate(({ projectId,tool,input }) => window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ projectId,action:'call',tool,input }), { projectId,tool,input }) as Promise<any>;
   const catalog:any = await win.evaluate(()=>window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ action:'list' }));
-  expect(catalog.version).toBe('0.2.1');
+  expect(catalog.version).toBe('0.3.0');
   expect(catalog.tools).toHaveLength(21);
   const soql = await invoke('sf_soql', { action: 'lsp.status' });
   expect(soql, JSON.stringify(soql)).toMatchObject({ ok: true });

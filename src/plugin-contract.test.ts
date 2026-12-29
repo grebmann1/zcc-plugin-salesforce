@@ -243,7 +243,7 @@ describe('salesforce plugin contract', () => {
     const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p1', name: 'DX project', path: '/tmp/dx' }] });
     await plugin(zcc);
     expect(harness.cli?.name).toBe('sf');
-    expect(harness.agentTools.map((tool) => tool.name).sort()).toEqual(['code_analyzer', 'sf_agent', 'sf_apex', 'sf_flow', 'sf_lwc', 'sf_metadata', 'sf_soql', 'sf_tools', 'sf_workbench']);
+    expect(harness.agentTools.map((tool) => tool.name).sort()).toEqual(['code_analyzer', 'sf_agent', 'sf_apex', 'sf_execute', 'sf_flow', 'sf_lwc', 'sf_metadata', 'sf_search', 'sf_soql', 'sf_tools', 'sf_workbench']);
     expect(harness.needsConfiguration).toBeNull();
   });
 });
@@ -294,7 +294,7 @@ describe('salesforce plugin behavior', () => {
     expect(configured?.instructions).toContain(CONSTITUTION_INSTRUCTIONS);
     expect(configured?.instructions).toContain('Connected Salesforce CLI orgs');
     expect(configured?.instructions).toContain('dev');
-    expect(configured?.tools).toEqual(['sf_soql', 'sf_apex', 'sf_lwc', 'sf_agent', 'sf_workbench', 'sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata']);
+    expect(configured?.tools).toEqual(['sf_soql', 'sf_apex', 'sf_lwc', 'sf_agent', 'sf_workbench', 'sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata', 'sf_search', 'sf_execute']);
     expect(configured?.skills).toEqual(['salesforce-constitution', 'salesforce-dx', 'salesforce-toolkit']);
     harness.setSettings({ defaultOrg: '', projectRoot: '/proj' });
     const unpinned = (await harness.agentConfigurers[0]?.({}))?.instructions;

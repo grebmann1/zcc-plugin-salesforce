@@ -49,8 +49,10 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
   const catalog = await readFile(join(pluginRoot, 'vendor/catalog.json'));
   if (createHash('sha256').update(catalog).digest('hex') !== manifest.assets.find(a => a.name.endsWith('-catalog.json')).sha256) throw Error('Toolkit catalog integrity mismatch');
   const lockHash = createHash('sha256').update(await readFile(join(pluginRoot, 'package-lock.json'))).digest('hex');
-  const stamp = `${manifest.sourceCommit}:${lockHash}:11`;
-  if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp && await stat(join(output, 'sdk.mjs')).catch(() => null)) return;
+  const stamp = `${manifest.sourceCommit}:${lockHash}:12`;
+  const runtimeFiles = ['sdk.mjs', 'code-worker.js', 'emscripten-module.wasm'];
+  if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp &&
+      (await Promise.all(runtimeFiles.map(name => stat(join(output, name)).then(file => file.isFile() && file.size > 0, () => false)))).every(Boolean)) return;
   const stage = `${output}.stage-${randomUUID()}`;
   await mkdir(stage, { recursive: true });
   const resourcePackages = new Map();
@@ -123,9 +125,18 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
       }], logLevel: 'warning'
     });
     assertToolkitImports(result.metafile.outputs);
+    // Worker(new URL(...)) and Emscripten's relative Wasm URL are outside
+    // esbuild's static import graph. Preserve both names beside the ESM SDK.
+    const worker = await esbuild.build({
+      entryPoints: [join(packageRoot, 'dist/code-worker.js')], outfile: join(stage, 'code-worker.js'),
+      bundle: true, format: 'esm', platform: 'node', target: 'node22', minify: true, metafile: true
+    });
+    assertToolkitImports(worker.metafile.outputs);
+    const sdkRequire = createRequire(join(packageRoot, 'package.json'));
+    await cp(sdkRequire.resolve('@jitl/quickjs-wasmfile-release-sync/wasm'), join(stage, 'emscripten-module.wasm'));
     await cp(join(packageRoot, 'dist/assets'), join(stage, 'assets'), { recursive: true });
     for (const [root, id] of resourcePackages) await copyResources(root, join(stage, 'resources', id));
-    await writeBundledNotices(result.metafile.inputs, stage);
+    await writeBundledNotices({ ...result.metafile.inputs, ...worker.metafile.inputs }, stage);
     for (const name of ['LICENSE.txt', 'NOTICE']) await cp(join(packageRoot, name), join(stage, name));
     await cp(join(pluginRoot, 'vendor/release-manifest.json'), join(stage, 'release-manifest.json'));
     await writeFile(join(stage, 'build-stamp'), stamp);

@@ -19,6 +19,7 @@ export interface ToolkitDescription {
   guidance: string[];
 }
 export interface ToolkitRuntime {
+  createCodeModeTools?: typeof import('sf-agentic-tools').createCodeModeTools;
   executeTool(name: string, input: unknown, options: { workspace: string; artifactDir: string; targetOrg?: string; allowEffects: boolean; signal: AbortSignal; resume?: string; timeoutMs: number }): Promise<any>;
   toModelResult(result: any, options: { maxBytes: number }): any;
   readResult(path: string, selection: { pointer?: string; offset?: number; limit?: number }): Promise<any>;

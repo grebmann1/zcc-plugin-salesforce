@@ -10,7 +10,7 @@ export function checkPackage(root) {
   assert.equal(pkg.zcc.host, './dist/host.js');
   assert.deepEqual(pkg.imports, { '#salesforce-toolkit': './toolkit-runtime/sdk.mjs' }, 'Invalid toolkit binding');
   for (const key of ['scripts', 'dependencies', 'devDependencies', 'exports']) assert.equal(pkg[key], undefined, `Unexpected ${key}`);
-  for (const path of [pkg.zcc.server, pkg.zcc.app, pkg.zcc.host, 'dist/host.meta.json', 'app.meta.json', 'server.meta.json', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt', ...pkg.zcc.skills, ...pkg.zcc.extra.runtimeAssets, 'flow-visualizer/light.html', 'flow-visualizer/dark.html', 'playground/dist/index.html', 'toolkit-runtime/sdk.mjs']) assert(existsSync(join(root, path)), `Missing ${path}`);
+  for (const path of [pkg.zcc.server, pkg.zcc.app, pkg.zcc.host, 'dist/host.meta.json', 'app.meta.json', 'server.meta.json', 'LICENSE', 'NOTICE', 'licenses/agentscript.txt', ...pkg.zcc.skills, ...pkg.zcc.extra.runtimeAssets, 'flow-visualizer/light.html', 'flow-visualizer/dark.html', 'playground/dist/index.html', 'toolkit-runtime/sdk.mjs', 'toolkit-runtime/code-worker.js', 'toolkit-runtime/emscripten-module.wasm', 'toolkit-runtime/THIRD_PARTY_NOTICES.md']) assert(existsSync(join(root, path)), `Missing ${path}`);
   function walk(dir) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, item.name);

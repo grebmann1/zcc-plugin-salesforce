@@ -37,7 +37,7 @@ export class ProjectContexts {
   constructor(
     private readonly deps: {
       settings(): Promise<PluginSettingsValues>;
-      projects(): Promise<Array<{ id: string; name: string; path?: string }>>;
+      projects(): Promise<Array<{ id: string; name: string; path?: string; local?: boolean }>>;
       resolveAlias(): Promise<string | null>;
       kv: ExplorerKv;
       fs: Pick<SalesforceDeps, "realpath" | "exists">;
@@ -53,18 +53,22 @@ export class ProjectContexts {
   }
 
   /** `fallback: false` leaves an unset target empty instead of asking the CLI (`sf org list` takes seconds). */
-  async resolve(input: unknown, opts: { fallback?: boolean } = {}): Promise<SalesforceProjectContext> {
+  async resolve(input: unknown, opts: { fallback?: boolean; requireLocal?: boolean } = {}): Promise<SalesforceProjectContext> {
     const settings = { ...(await this.deps.settings()) };
     const projectId = inputText(input, "projectId");
     const override = inputText(input, "orgAlias");
     let projectName: string | null = null;
     let targetSource: SalesforceProjectContext["targetSource"] = "shared";
+    if (opts.requireLocal && !projectId)
+      throw new ProjectContextError("This operation requires a registered local project.");
     if (projectId) {
       const project = (await this.deps.projects()).find(
         (row) => row.id === projectId,
       );
       if (!project)
         throw new ProjectContextError("This project is no longer registered.");
+      if (opts.requireLocal && project.local !== true)
+        throw new ProjectContextError("This operation requires a local project attested by the host.");
       if (!project.path)
         throw new ProjectContextError(
           "Salesforce tools require an available local project folder.",

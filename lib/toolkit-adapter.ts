@@ -1,18 +1,19 @@
 import { refusalMessage } from './guardrail.js';
-import { mkdtemp, realpath, rm, readdir, lstat } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, readdir, lstat, rmdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import catalog from '../vendor/catalog.json';
 import toolkitRelease from '../vendor/release-manifest.json';
-import type { SalesforceSdk } from './sdk-contract.js';
+import type { CodeModeReadMethod, CodeModeOptions } from 'sf-agentic-tools';
+import type { PublicOrgView, SalesforceSdk } from './sdk-contract.js';
 import type { SalesforceToolCallContext, SalesforceToolProvider, ToolkitDescription, ToolkitRuntime } from './tool-provider-contract.js';
 import { jsonPreview } from './preview-json.js';
-import { confinedToolkitPath, isLocalToolkitCall, prepareToolkitInput, redactToolkitResult, toolkitRequiresApproval } from './toolkit-policy.js';
+import { confinedToolkitPath, isLocalToolkitCall, prepareToolkitInput, redactToolkitResult, sensitiveToolkitField, toolkitRequiresApproval } from './toolkit-policy.js';
 
 const descriptions = catalog.tools as unknown as ToolkitDescription[];
-export const TOOLKIT_AGENT_TOOLS = ['sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata'];
+export const TOOLKIT_AGENT_TOOLS = ['sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata', 'sf_search', 'sf_execute'];
 export const BUILTIN_AGENT_TOOLS = ['sf_soql', 'sf_apex', 'sf_lwc', 'sf_agent'];
 export function toolProvider(value: unknown): SalesforceToolProvider {
   return value === 'builtin' || value === 'toolkit' ? value : 'both';
@@ -26,8 +27,12 @@ export function providerTools(provider: SalesforceToolProvider, salesforceReady:
   ];
 }
 export interface ToolkitScope { projectId: string; workspace: string; orgAlias: string; }
+const LOCAL_READS = ['flow.quality.rules', 'apex.author.plan', 'codeAnalyzer.recipes'] as const;
+const PROJECT_READS = ['lwc.project.scan', 'lwc.component.list', 'lwc.component.inspect', 'flow.project.scan'] as const;
+const ORG_READS = ['soql.schema.search', 'soql.schema.describe', 'soql.schema.relationships', 'soql.query.validate', 'soql.query.sample', 'soql.query.run'] as const;
+const MAX_CODE_OUTPUT = 24_000;
 interface Retrieval { jobId: string; output: string; notified: boolean; }
-interface SavedRun { projectId: string; workspace: string; executionWorkspace: string; org: string | null; runFile: string; resultFile: string; directory: string; retrieval?: Retrieval; }
+interface SavedRun { projectId: string; workspace: string; executionWorkspace: string; org: string | null; runFile: string; resultFile: string; directory: string; taskRoot?: string; retrieval?: Retrieval; }
 
 /** Approval line, e.g. "sf_metadata deploy.start · 6 source paths on dev"; the card renders the details. */
 export function toolkitSummary(name: string, input: Record<string, unknown>, orgAlias?: string): string {
@@ -45,6 +50,7 @@ export class SalesforceToolkitAdapter {
   constructor(private readonly deps: {
     provider(): Promise<SalesforceToolProvider>;
     scope(context: SalesforceToolCallContext): Promise<ToolkitScope>;
+    codeScope?(context: SalesforceToolCallContext): Promise<ToolkitScope>;
     sdk: SalesforceSdk;
     loadRuntime(): Promise<ToolkitRuntime>;
     /** A host-selected execution root; the registered workspace remains the authority for results and project identity. */
@@ -145,20 +151,149 @@ export class SalesforceToolkitAdapter {
         controller.signal.throwIfAborted();
         if (after?.path === before.path && after.hash !== before.hash) this.changed({ projectId: scope.projectId, path: after.path });
       }
-      const projected = redactToolkitResult(runtime.toModelResult(result, { maxBytes: 24_000 }));
-      if (projected.execution) projected.execution = { runId: result.execution.runId };
-      return projected;
+      return publicOutcome(runtime.toModelResult(result, { maxBytes: 24_000 }));
     } catch (error) {
       return failure(controller.signal.aborted ? 'interrupted' : 'toolkit_failed', error instanceof Error ? error.message : 'Toolkit operation failed.');
     } finally {
       this.active.delete(controller); context.signal?.removeEventListener('abort', abort);
       if (directory && (!retained || this.disposed)) await rm(directory, { recursive: true, force: true });
-      // Never delete a resume directory while another invocation might be using it.
-      if (!this.active.size) while (this.runs.size > 32) {
-        const id = this.runs.keys().next().value!;
-        const old = this.runs.get(id)!; this.runs.delete(id);
-        await rm(old.directory, { recursive: true, force: true });
+      await this.pruneRuns();
+    }
+  }
+
+  private async pruneRuns() {
+    // Never delete a resume directory while another invocation might be using it.
+    while (!this.active.size && this.runs.size > 32) {
+      const id = this.runs.keys().next().value!;
+      const old = this.runs.get(id)!; this.runs.delete(id);
+      await rm(old.directory, { recursive: true, force: true });
+      if (old.taskRoot) await rmdir(old.taskRoot).catch(() => {}); // Other runs may still share the task root.
+    }
+  }
+
+  async search(raw: unknown, context: SalesforceToolCallContext) {
+    return this.codeMode('sf_search', raw, context);
+  }
+  async executeCode(raw: unknown, context: SalesforceToolCallContext) {
+    return this.codeMode('sf_execute', raw, context);
+  }
+
+  /** Fresh policy per task. Never share guest state, a selected identity or approval across projects. */
+  private async codeMode(name: 'sf_search' | 'sf_execute', raw: unknown, context: SalesforceToolCallContext): Promise<any> {
+    const controller = new AbortController();
+    const signal = context.signal ? AbortSignal.any([controller.signal, context.signal]) : controller.signal;
+    let directory: string | undefined;
+    try {
+      if (this.disposed || await this.deps.provider() === 'builtin') return failure('provider_disabled', 'Toolkit tools are disabled.');
+      if (this.active.size >= 4) return failure('busy', 'Four toolkit operations are already running.');
+      this.active.add(controller);
+      signal.throwIfAborted();
+      // Remote projects can discover methods, but cannot use a local project or org.
+      const resolveScope = () => (this.deps.codeScope ?? this.deps.scope)(context);
+      const scope = await resolveScope().catch(error => {
+        if (name === 'sf_execute') throw error;
+        return undefined;
+      });
+      const workspace = scope && await realpath(scope.workspace);
+      const resolveProject = async () => {
+        if (!workspace || !this.deps.executionWorkspace) return undefined;
+        const candidate = await this.deps.executionWorkspace('sf_lwc', workspace);
+        return confinedToolkitPath(workspace, candidate);
+      };
+      const project = await resolveProject().catch(() => undefined);
+      const executionWorkspace = project ?? workspace;
+      const methods: CodeModeReadMethod[] = scope ? [...LOCAL_READS] : [];
+      if (project) methods.push(...PROJECT_READS);
+      if (scope?.orgAlias) methods.push(...ORG_READS);
+      const runtime = await this.deps.loadRuntime();
+      if (!runtime.createCodeModeTools) return failure('unavailable', 'Rebuild the Salesforce toolkit runtime for Code Mode.');
+      signal.throwIfAborted();
+      if (name === 'sf_search') {
+        // Discovery never resolves credentials or invokes the dispatcher.
+        const result = await runtime.createCodeModeTools({ readPolicy: { methods, targetOrg: scope?.orgAlias || undefined } }).sf_search.execute(raw);
+        signal.throwIfAborted();
+        while (Buffer.byteLength(JSON.stringify(result)) > MAX_CODE_OUTPUT && result.matches.length > 1) {
+          result.matches.pop();
+          result.nextOffset = ((raw as {offset?:number}).offset ?? 0) + result.matches.length;
+        }
+        return boundedCodeResult(result);
       }
+      if (!scope || !workspace || !executionWorkspace || scope.projectId !== context.projectId) return failure('scope_mismatch', 'A registered local project is required.');
+      this.root ??= mkdtemp(join(tmpdir(), 'zcc-salesforce-tools-'));
+      const root = await this.root;
+      directory = await mkdtemp(join(root, 'code-'));
+      const taskDir = directory;
+      let connection: Promise<PublicOrgView> | undefined;
+      const current = async () => {
+        signal.throwIfAborted();
+        if (this.disposed || await this.deps.provider() === 'builtin') return false;
+        const next = await resolveScope();
+        return next.projectId === scope.projectId && next.orgAlias === scope.orgAlias &&
+          await realpath(next.workspace) === workspace && (!project || await resolveProject() === project);
+      };
+      const held = new Map<string, SavedRun>();
+      const options: CodeModeOptions = {
+        workspace: executionWorkspace, artifactDir: taskDir, maxCalls: 8,
+        readPolicy: {
+          methods, maxRows: 25,
+          targetOrg: async abort => {
+            abort.throwIfAborted();
+            if (!scope.orgAlias || !await current()) throw Error('Org unavailable.');
+            connection ??= this.deps.sdk.connect({ alias: scope.orgAlias }).then(org => ({ ...org }));
+            return (await connection).username;
+          },
+          authorize: async ({ method, input, signal: abort }) => {
+            abort.throwIfAborted();
+            const family = method.split('.')[0];
+            const tool = family === 'codeAnalyzer' ? 'code_analyzer' : 'sf_' + family;
+            const description = descriptions.find(item => item.name === tool);
+            if (!description || toolkitRequiresApproval(description, input) || !await current()) return false;
+            const org = family === 'soql' ? await connection : undefined;
+            if (family === 'soql' && (!org || !org.orgId || org.username !== input.target_org)) return false;
+            abort.throwIfAborted();
+            const decision = await this.deps.sdk.confirm({
+              orgAlias: org?.alias ?? '(local project)', orgId: org?.orgId, orgKind: org?.kind ?? 'sandbox',
+              summary: toolkitSummary(tool, input, org?.alias), preview: jsonPreview(redactToolkitResult(input))
+            }, context.threadId ?? '');
+            if (!decision.approved || abort.aborted || !await current()) return false;
+            if (!org) return true;
+            const fresh = await this.deps.sdk.connect({ alias: scope.orgAlias });
+            return fresh.orgId === org.orgId && fresh.username === org.username;
+          }
+        },
+        projectResult: async result => {
+          const execution = result.execution;
+          if (execution) {
+            const id = execution.runId;
+            if (!/^[a-f0-9-]{36}$/.test(id)) throw Error('Invalid run identity.');
+            const dir = await confinedToolkitPath(taskDir, id);
+            const runFile = await confinedToolkitPath(dir, execution.runFile);
+            const resultFile = await confinedToolkitPath(dir, execution.resultFile);
+            const org = result.tool === 'sf_soql' ? await connection : undefined;
+            if (result.tool === 'sf_soql' && !org) throw Error('Missing org identity.');
+            held.set(id, { taskRoot: taskDir, projectId: scope.projectId, workspace, executionWorkspace, org: org?.orgId ?? null, runFile, resultFile, directory: dir });
+          }
+          // Guest code may rename fields. Redact before it ever sees the response.
+          return publicOutcome(result);
+        }
+      };
+      const value = await runtime.createCodeModeTools(options).sf_execute.execute(raw, signal);
+      await checkEvidenceSize(taskDir);
+      if (!await current()) return failure('scope_mismatch', 'Project, org or provider changed during execution.');
+      signal.throwIfAborted();
+      for (const [id, run] of held) this.runs.set(id, run);
+      if (held.size) directory = undefined; // Per-run directories are pruned independently.
+      return boundedCodeResult(redactToolkitResult(value));
+    } catch (error) {
+      if (signal.aborted) return failure('interrupted', 'Code Mode was cancelled.');
+      const code = (error as {code?:unknown})?.code;
+      if (typeof code === 'string' && ['INPUT','AUTHORIZATION','TIMEOUT','INTERRUPTED','OPERATION'].includes(code))
+        return failure(code, (error as Error).message);
+      return failure('toolkit_failed', 'Code Mode requires a registered local project for execution and a working toolkit runtime.');
+    } finally {
+      this.active.delete(controller);
+      if (directory) await rm(directory, { recursive: true, force: true });
+      await this.pruneRuns();
     }
   }
 
@@ -175,7 +310,12 @@ export class SalesforceToolkitAdapter {
         if (!decision.approved) return failure('refused', 'Saved evidence access refused.');
       }
       const bounded = { ...selection, ...(selection.limit !== undefined || selection.offset !== undefined ? { limit: Math.min(Math.max(Number.isFinite(selection.limit) ? selection.limit! : 20, 1), 100) } : {}) };
-      return redactToolkitResult(await (await this.deps.loadRuntime()).readResult(saved.resultFile, bounded));
+      // A pointer can select a scalar before recursive redaction sees its field name.
+      if (typeof selection.pointer === 'string' && (selection.pointer.startsWith('/execution/') && selection.pointer !== '/execution/runId' || sensitiveToolkitField(selection.pointer))) return failure('refused', 'That evidence field is private.');
+      const page = publicOutcome(await (await this.deps.loadRuntime()).readResult(saved.resultFile, bounded));
+      if (selection.pointer === '/execution' && page.data) page.data.value = { runId };
+      if (selection.pointer === '' && page.data?.value) page.data.value = publicOutcome(page.data.value);
+      return page;
     } catch (error) { return failure('toolkit_failed', error instanceof Error ? error.message : 'Result lookup failed.'); }
   }
 
@@ -225,5 +365,15 @@ export function toolkitNativeSchema(name: string): Record<string, any> {
   delete schema.properties.target_org; delete schema.properties.workspace;
   schema.properties.resumeId = { type: 'string', description: 'Host-owned run ID returned by a previous call.' };
   return schema;
+}
+function publicOutcome(result: any) {
+  const visible = redactToolkitResult(result);
+  if (visible.execution) visible.execution = { runId: visible.execution.runId };
+  if (visible.output) delete visible.output.fullResultFile;
+  return visible;
+}
+function boundedCodeResult(value: unknown) {
+  return Buffer.byteLength(JSON.stringify(value)) > MAX_CODE_OUTPUT
+    ? failure('output_limit', 'Return a smaller JSON value (at most 24,000 bytes).') : value;
 }
 function failure(code: string, error: string) { return { ok: false, code, error }; }
