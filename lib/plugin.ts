@@ -1,3 +1,4 @@
+import { manifestNamePattern } from './toolkit-manifest.js';
 import { OrgLoginHistory } from './org-login-history.js';
 import { readCliInput } from './cli-input.js';
 import { join, relative } from 'node:path';
@@ -279,8 +280,14 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     readSettings
   });
   const selectedProvider = async () => toolProvider((await settings.get()).toolProvider);
+  // Re-read the host selection at each admission check. A request-local snapshot
+  // cannot reveal an org change during an approval. Never infer a CLI default.
+  const codeScope = async ({ projectId }: SalesforceToolCallContext) => {
+    const fresh = await contexts.resolve({ projectId }, { fallback: false, requireLocal: true });
+    return { projectId, workspace: fresh.settings.projectRoot, orgAlias: fresh.settings.defaultOrg };
+  };
   const toolkit = new SalesforceToolkitAdapter({
-    sdk, provider: selectedProvider, loadRuntime: loadToolkit,
+    sdk, provider: selectedProvider, loadRuntime: loadToolkit, codeScope,
     executionWorkspace: (name, workspace) => name === 'sf_lwc' ? resolveLwcToolkitProjectRoot(workspace, deps) : workspace,
     changed: scope => zcc.realtime.publish(STUDIO_CHANGED_CHANNEL, { ...scope, kind: 'files' }),
     scope: async ctx => {
@@ -922,6 +929,8 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   };
   const runFamily = async (name: string, input: unknown, ctx: PluginAgentToolContext): Promise<unknown> => {
     if (name === 'sf_tools') return runToolkit(input, ctx);
+    if (name === 'sf_search') return toolkit.search(input, ctx);
+    if (name === 'sf_execute') return toolkit.executeCode(input, ctx);
     if (['sf_flow', 'code_analyzer', 'sf_metadata'].includes(name)) {
       const { resumeId, ...parameters } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
       return toolkit.invoke(name, parameters, ctx, typeof resumeId === 'string' ? resumeId : undefined);
@@ -997,6 +1006,33 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     }, required: ['action'] },
     execute: (input, ctx) => ['list', 'describe'].includes(rpcString(input, 'action')) ? runToolkit(input, ctx) : contexts.run({ projectId: ctx.projectId }, () => runToolkit(input, ctx))
   });
+  // Keep registration independent of the optional runtime. A contract test compares
+  // these schemas with the pinned SDK, including its ban on host policy fields.
+  zcc.agents.registerTool({
+    name: 'sf_search',
+    description: 'Search SF-PI SDK methods, examples, types and permissions without making org calls. Check each match before use. Only methods with permissions.access set to "policy" are eligible for sf_execute. The host checks each call.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['query'],
+      properties: {
+        query: { type: 'string', minLength: 1, maxLength: 200, description: 'Keywords, action, or SDK method such as sf.lwc.component.inspect.' },
+        limit: { type: 'integer', minimum: 1, maximum: 10, default: 5 },
+        offset: { type: 'integer', minimum: 0, default: 0 }
+      }
+    },
+    execute: (input, ctx) => runFamily('sf_search', input, ctx)
+  });
+  zcc.agents.registerTool({
+    name: 'sf_execute',
+    description: 'Run one isolated JavaScript or erasable TypeScript function body for read-only Salesforce work. Discover allowed reads via sf_search. Await sf methods and check result.ok. Up to 8 calls including sf.search, 25 rows per query and 24,000 bytes of returned JSON. The host selects the local project and org. No imports, Node APIs, network access or direct writes. Optional saveManifest requests a separate one-time approval to create a new local XML manifest from returned metadata entries.',
+    parameters: {
+      type: 'object', additionalProperties: false, required: ['code'],
+      properties: {
+        saveManifest: { type: 'string', pattern: manifestNamePattern, description: 'Optional new project-root XML filename. Return an array of 1–40 {type,fullName} metadata entries. Requires human approval of the exact XML.' },
+        code: { type: 'string', minLength: 1, maxLength: 64 * 1024, description: 'Async function body, up to 64 KiB. Await sf calls and return a JSON value.' }
+      }
+    },
+    execute: (input, ctx) => runFamily('sf_execute', input, ctx)
+  });
   for (const name of ['sf_flow', 'code_analyzer', 'sf_metadata']) zcc.agents.registerTool({
     name, description: `Salesforce toolkit ${name}. Use sf_tools describe for action availability and prerequisites. Execution stays within the selected project/org; effectful calls require host approval.`,
     parameters: toolkitNativeSchema(name),
@@ -1014,14 +1050,15 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
       { name: 'doctor', summary: 'Check Salesforce CLI, aliases, and the target org', usage: 'zcc sf doctor' },
       { name: 'org', summary: 'List CLI-connected orgs and the resolved target (no token)', usage: 'zcc sf org' },
       { name: 'action', summary: 'Run a scoped workbench action; capabilities lists actions', usage: 'zcc sf action <action> --input <JSON> --json' },
-      { name: 'tool', summary: 'Run a Salesforce family tool with structured input', usage: 'zcc sf tool <sf_agent|sf_soql|sf_apex|sf_lwc|sf_tools|sf_flow|code_analyzer|sf_metadata> --input <JSON> --json' },
+      { name: 'tool', summary: 'Run a Salesforce family tool with structured input', usage: 'zcc sf tool <sf_agent|sf_soql|sf_apex|sf_lwc|sf_tools|sf_search|sf_execute|sf_flow|code_analyzer|sf_metadata> --input <JSON> --json' },
       { name: 'lint', summary: 'Lint a confined .agent file (or every bundle)', usage: 'zcc sf lint [path]' }
     ],
     async run(argv, cliContext) {
+      const codeMode = argv[0] === 'tool' && (argv[1] === 'sf_search' || argv[1] === 'sf_execute');
       const execute = async () => {
       const command = argv[0] ?? 'doctor';
       if (command === '--help' || command === '-h') {
-        return { exitCode: 0, stdout: guardrailUsage + '\nzcc sf doctor\nzcc sf org\nzcc sf lint [path]\nzcc sf action capabilities --json\nzcc sf action <action> [--input <JSON> | --input-file <path>] --json\nzcc sf tool <sf_agent|sf_soql|sf_apex|sf_lwc|sf_tools|sf_flow|code_analyzer|sf_metadata> [--input <JSON> | --input-file <path>] --json\n\nFor large source or file writes, use --input-file with a JSON file inside the registered project (relative to its root, at most 16 MB). Source fields support up to 10 MB.\n' };
+        return { exitCode: 0, stdout: guardrailUsage + '\nzcc sf doctor\nzcc sf org\nzcc sf lint [path]\nzcc sf action capabilities --json\nzcc sf action <action> [--input <JSON> | --input-file <path>] --json\nzcc sf tool <sf_agent|sf_soql|sf_apex|sf_lwc|sf_tools|sf_search|sf_execute|sf_flow|code_analyzer|sf_metadata> [--input <JSON> | --input-file <path>] --json\n\nFor large source or file writes, use --input-file with a JSON file inside the registered project (relative to its root, at most 16 MB). Source fields support up to 10 MB.\n' };
       }
       if (command === 'guardrails') {
         const threadId = cliContext.threadId?.trim();
@@ -1058,12 +1095,17 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
       if (command === 'action' || command === 'tool') {
         let input: unknown = {};
         try {
-          const root = argv.includes('--input-file') && cliContext.projectId ? (await resolveAgentFilesRoot({ projectId: cliContext.projectId })).root : undefined;
+          let root: string | undefined;
+          if (argv.includes('--input-file') && cliContext.projectId) {
+            const request = { projectId: cliContext.projectId };
+            root = codeMode ? (await codeScope(request)).workspace : (await resolveAgentFilesRoot(request)).root;
+          }
           input = readCliInput(argv, root, deps);
         } catch (error) { return { exitCode: 2, stderr: `${error instanceof Error ? error.message : String(error)}\n` }; }
         const ctx = { projectId: cliContext.projectId ?? '', threadId: cliContext.threadId ?? '', signal: cliContext.signal ?? new AbortController().signal };
         if (!ctx.projectId && argv[1] !== 'capabilities') return { exitCode: 2, stderr: 'Run in a registered project (or pass the ZCC project context).\n' };
-        const familyInput = command === 'tool' && argv[1] !== 'sf_tools' && !isWorkbenchAction(rpcString(input, 'action')) ? actionInput(input) : input;
+        // Code Mode must reject extra fields, including scope overrides stripped by actionInput.
+        const familyInput = command === 'tool' && !codeMode && argv[1] !== 'sf_tools' && !isWorkbenchAction(rpcString(input, 'action')) ? actionInput(input) : input;
         const result = command === 'action' ? await invokeAction(argv[1] ?? '', input, ctx) : await runFamily(argv[1] ?? '', familyInput, ctx);
         return { exitCode: (result as { ok?: boolean })?.ok === false ? 1 : 0, stdout: JSON.stringify(result) + '\n' };
       }
@@ -1104,7 +1146,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
       }
       return { exitCode: 2, stderr: `unknown command: ${command}; run zcc sf --help\n` };
       };
-      try { return await contexts.run({ projectId: cliContext.projectId }, execute); }
+      try { return codeMode ? await execute() : await contexts.run({ projectId: cliContext.projectId }, execute); }
       catch (error) { return { exitCode: 1, stderr: `${error instanceof Error ? error.message : String(error)}\n` }; }
     }
   });
@@ -1112,7 +1154,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   zcc.agents.configure(async (ctx) => contexts.run({ projectId: ctx.projectId }, async () => {
     const snapshot = await readSettings();
     const provider = await selectedProvider();
-    const toolkitInstructions = provider === 'builtin' ? '' : '\nSalesforce toolkit: use sf_tools list, then describe and call. sf_flow, code_analyzer and sf_metadata are available directly. Context and authorization come from the host; never supply workspace, target_org or allowEffects. Saved evidence uses runId/resumeId, not paths.';
+    const toolkitInstructions = provider === 'builtin' ? '' : '\nSalesforce toolkit: use sf_tools list, then describe and call. sf_flow, code_analyzer and sf_metadata are available directly. Context and authorization come from the host; never supply workspace, target_org or allowEffects. Use runId/resumeId for saved evidence. For multi-step reads, discover SF-PI methods with sf_search and use sf_execute for policy-enabled reads only. Check permissions and return compact JSON. Only saveManifest may request one approved local XML export. Use regular tools for other writes.';
     if (!shouldContributeConstitution({
       // This scope has fallback disabled and accepts only a project ID. Its
       // snapshot already holds the project target or the shared setting.
@@ -1127,7 +1169,12 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
       tools: providerTools(provider, true),
       skills: ['salesforce-constitution', ...(provider !== 'toolkit' ? ['salesforce-dx'] : []), ...(provider !== 'builtin' ? ['salesforce-toolkit'] : [])]
     };
-  }, { fallback: false }).catch(() => ({})));
+  }, { fallback: false }).catch(async error => {
+    // A remote checkout may have no path on this host. Catalog searches need none.
+    if (!(error instanceof ProjectContextError) || error.code !== 'project_unavailable'
+        || await selectedProvider().catch(() => 'builtin') === 'builtin') return {};
+    return { tools: ['sf_search'], skills: ['salesforce-toolkit'], instructions: 'Use sf_search for Salesforce method discovery. Code execution requires a registered local project.' };
+  }));
   // After the Salesforce brief, so a side-panel conversation's file link never precedes it.
   assistant.linkPanelThreads();
 

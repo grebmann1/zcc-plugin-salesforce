@@ -89,11 +89,13 @@ export async function prepareToolkitInput(name: string, raw: unknown, root: stri
   return input;
 }
 
+export function sensitiveToolkitField(key: string) { return /(?:access.?token|refresh.?token|password|client.?secret|private.?key|authorization|cookie)/i.test(key); }
+
 export function redactToolkitResult(value: any, depth = 0): any {
   if (depth > 32) return '[omitted]';
   if (Array.isArray(value)) return value.map(item => redactToolkitResult(item, depth + 1));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
-    /(?:access.?token|refresh.?token|password|client.?secret|private.?key|authorization|cookie)/i.test(key) ? '[redacted]' : redactToolkitResult(item, depth + 1)
+    sensitiveToolkitField(key) ? '[redacted]' : redactToolkitResult(item, depth + 1)
   ]));
 }

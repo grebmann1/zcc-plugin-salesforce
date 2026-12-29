@@ -1,0 +1,781 @@
+[
+  {
+    "id": 1,
+    "query": "My Salesforce static analysis won't start on this laptop. Can you check the prerequisites?",
+    "expected": "codeAnalyzer.doctor",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 2,
+    "query": "Which Code Analyzer rules are available for Apex security?",
+    "expected": "codeAnalyzer.rules",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 3,
+    "query": "Scan this checkout with Salesforce Code Analyzer for issues before I open my PR.",
+    "expected": "codeAnalyzer.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 4,
+    "query": "Pull up the most recent Code Analyzer findings without scanning again.",
+    "expected": "codeAnalyzer.lastReport",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 5,
+    "query": "What metadata would be pushed if I deployed the billing package right now?",
+    "expected": "metadata.deploy.preview",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 6,
+    "query": "Ship the permission sets in my package to the sandbox now.",
+    "expected": "metadata.deploy.start",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 7,
+    "query": "Did the metadata deployment I kicked off earlier finish?",
+    "expected": "metadata.deploy.status",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 8,
+    "query": "Pull the latest custom object definitions from the org into my project.",
+    "expected": "metadata.retrieve",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 9,
+    "query": "Is my metadata retrieval still running?",
+    "expected": "metadata.retrieve.status",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 10,
+    "query": "Save a package.xml for the custom fields under force-app.",
+    "expected": "metadata.manifest.write",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 11,
+    "query": "Give me an outline of the topics and actions in this Agent Script.",
+    "expected": "agentAuthoring.inspect.structure",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 12,
+    "query": "Where else in the agent script do we use the refund action?",
+    "expected": "agentAuthoring.inspect.findReferences",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 13,
+    "query": "Rename the agent's Returns topic to Exchanges throughout the script.",
+    "expected": "agentAuthoring.mutate.rename",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 14,
+    "query": "Will my Agent Script compile locally? Leave the file alone.",
+    "expected": "agentAuthoring.compile.check",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 15,
+    "query": "Ask the Salesforce server to check whether this agent script compiles.",
+    "expected": "agentAuthoring.compile.check.server",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 16,
+    "query": "Apply the suggested quick fix for the first Agent Script diagnostic.",
+    "expected": "agentAuthoring.mutate.applyQuickFix",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 17,
+    "query": "Write the Agent Script review report to disk so I can attach it to the ticket.",
+    "expected": "agentAuthoring.inspect.review.writeReport",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 18,
+    "query": "Open a fresh Agentforce preview conversation for the support bot.",
+    "expected": "agentPreview.start",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 19,
+    "query": "In the current preview chat, tell the agent my parcel is missing.",
+    "expected": "agentPreview.send",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 20,
+    "query": "Why did the bot choose that topic? Show the trace for the last preview turn.",
+    "expected": "agentPreview.trace",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 21,
+    "query": "Close every open agent preview session.",
+    "expected": "agentPreview.endAll",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 22,
+    "query": "Run the agent evaluation suite for our help desk bot.",
+    "expected": "agentEval.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 23,
+    "query": "I'd like the details for one failed assertion from yesterday's Agentforce eval.",
+    "expected": "agentEval.getFailure",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 24,
+    "query": "Which active agent will my evaluation target?",
+    "expected": "agentEval.resolveActive",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 25,
+    "query": "Show me the execution trace for this agent evaluation case.",
+    "expected": "agentEval.trace",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 26,
+    "query": "Which versions of the returns agent are in the org?",
+    "expected": "agentLifecycle.listVersions",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 27,
+    "query": "Publish the draft agent as a new version.",
+    "expected": "agentLifecycle.publish",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 28,
+    "query": "Make version 7 of the support bot live.",
+    "expected": "agentLifecycle.activate",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 29,
+    "query": "Take the Agentforce bot offline for maintenance.",
+    "expected": "agentLifecycle.deactivate",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 30,
+    "query": "Find out why the agent user can't sign in. Don't change the user.",
+    "expected": "agentLifecycle.diagnoseAgentUser",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 31,
+    "query": "What fields and data types are on the Case object?",
+    "expected": "soql.schema.describe",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 32,
+    "query": "How can I get from Account to its Contacts in a SOQL subquery?",
+    "expected": "soql.schema.relationships",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 33,
+    "query": "Write me a SOQL statement for overdue tasks. Don't execute it.",
+    "expected": "soql.query.draft",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 34,
+    "query": "Check my SOQL syntax and field names before I run this.",
+    "expected": "soql.query.validate",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 35,
+    "query": "Can I see the query plan and estimated cost for this SOQL?",
+    "expected": "soql.query.explain",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 36,
+    "query": "Fetch the ten newest opportunities with name and amount using SOQL.",
+    "expected": "soql.query.run",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 37,
+    "query": "How many cases are still open? I only need the total.",
+    "expected": "soql.query.count",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 38,
+    "query": "Include records in the recycle bin when querying contacts.",
+    "expected": "soql.query.queryAll",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 39,
+    "query": "Save these SOQL results to a CSV file on disk.",
+    "expected": "soql.query.export",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 40,
+    "query": "Show me the source code of the Apex class InvoiceRouter in the org.",
+    "expected": "apex.apex.source.get",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 41,
+    "query": "Which Apex test classes do we have for order processing?",
+    "expected": "apex.test.discover",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 42,
+    "query": "Work out which Apex tests I'd need for this patch, without starting them.",
+    "expected": "apex.test.plan",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 43,
+    "query": "Execute the Apex tests in InvoiceRouterTest.",
+    "expected": "apex.test.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 44,
+    "query": "Did the asynchronous Apex test job pass? I have the run ID.",
+    "expected": "apex.test.result",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 45,
+    "query": "What's our current Apex code coverage?",
+    "expected": "apex.coverage.summary",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 46,
+    "query": "Grab the newest Apex debug log for me.",
+    "expected": "apex.log.latest",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 47,
+    "query": "Execute this one-off anonymous Apex block in the sandbox.",
+    "expected": "apex.anon.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 48,
+    "query": "List the Lightning web components in this workspace.",
+    "expected": "lwc.component.list",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 49,
+    "query": "What's inside the customerCard LWC bundle?",
+    "expected": "lwc.component.inspect",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 50,
+    "query": "Why is this Lightning web component template showing errors in my editor?",
+    "expected": "lwc.file.diagnose",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 51,
+    "query": "Run Jest for the cartSummary Lightning component.",
+    "expected": "lwc.test.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 52,
+    "query": "Show the outcome of my previous LWC test run without repeating it.",
+    "expected": "lwc.history.last",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 53,
+    "query": "Walk me through the decisions and elements of this record-triggered flow.",
+    "expected": "flow.flow.inspect",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 54,
+    "query": "Which quality rules can flag issues in Salesforce flows?",
+    "expected": "flow.quality.rules",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 55,
+    "query": "What's wrong with my flow XML file?",
+    "expected": "flow.diagnose.file",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 56,
+    "query": "Apply the proposed correction to the flow file.",
+    "expected": "flow.fix.apply",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 57,
+    "query": "Which version of the onboarding flow is active?",
+    "expected": "flow.lifecycle.status",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 58,
+    "query": "Switch on the existing onboarding flow version in the org.",
+    "expected": "flow.lifecycle.activate",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 59,
+    "query": "Turn off the flow that creates tasks for new leads.",
+    "expected": "flow.lifecycle.deactivate",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 60,
+    "query": "Run the flow tests for case escalation.",
+    "expected": "flow.test.run",
+    "intent": "effect",
+    "alternates": []
+  },
+  {
+    "id": 61,
+    "query": "Is this org ready to use Data 360?",
+    "expected": "data360.discover.readiness.probe",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 62,
+    "query": "Search the Data Cloud action catalog for anything about identity resolution.",
+    "expected": "data360.discover.catalog.search",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 63,
+    "query": "Which Snowflake connections are already set up in Data Cloud?",
+    "expected": "data360.connect.snowflakeConnection.list",
+    "intent": "read",
+    "alternates": [
+      "data360.connect.d360SnowflakeConnectionList"
+    ]
+  },
+  {
+    "id": 64,
+    "query": "Connect our Snowflake warehouse as a new Data 360 source.",
+    "expected": "data360.connect.connectionCreateSnowflake",
+    "intent": "effect",
+    "alternates": [
+      "data360.connect.d360ConnectionCreateSnowflake"
+    ]
+  },
+  {
+    "id": 65,
+    "query": "What database schemas can I see through this Data Cloud connection?",
+    "expected": "data360.connect.connection.dbSchemas.list",
+    "intent": "read",
+    "alternates": [
+      "data360.connect.connection.databaseSchemas.list",
+      "data360.connect.d360ConnectionDbSchemasList"
+    ]
+  },
+  {
+    "id": 66,
+    "query": "Show the current Ingestion API source schema without changing it.",
+    "expected": "data360.connect.sourceSchema.get",
+    "intent": "read",
+    "alternates": [
+      "data360.connect.ingestApi.schema.get",
+      "data360.connect.d360IngestApiSchemaGet"
+    ]
+  },
+  {
+    "id": 67,
+    "query": "Guess the column types from this CSV before we load it into Data Cloud.",
+    "expected": "data360.prepare.csvSchema.infer",
+    "intent": "read",
+    "alternates": [
+      "data360.prepare.csv.inferSchema"
+    ]
+  },
+  {
+    "id": 68,
+    "query": "Set up a Data Cloud stream for the files in our Amazon S3 bucket.",
+    "expected": "data360.prepare.datastreamCreateAwsS3",
+    "intent": "effect",
+    "alternates": [
+      "data360.prepare.d360DatastreamCreateAwsS3"
+    ]
+  },
+  {
+    "id": 69,
+    "query": "Has the Data 360 bulk ingestion job finished yet?",
+    "expected": "data360.prepare.ingestJob.poll",
+    "intent": "read",
+    "alternates": [
+      "data360.prepare.tenantIngest.job.poll"
+    ]
+  },
+  {
+    "id": 70,
+    "query": "How often is this data transform scheduled to run?",
+    "expected": "data360.prepare.transformSchedule.get",
+    "intent": "read",
+    "alternates": [
+      "data360.prepare.d360TransformScheduleGet"
+    ]
+  },
+  {
+    "id": 71,
+    "query": "Add a member to the marketing data space.",
+    "expected": "data360.prepare.dataspaceMember.add",
+    "intent": "effect",
+    "alternates": [
+      "data360.prepare.d360DataspaceMemberAdd"
+    ]
+  },
+  {
+    "id": 72,
+    "query": "Suggest how to map these incoming fields to a Data Cloud model object.",
+    "expected": "data360.harmonize.smartMapping.suggest",
+    "intent": "read",
+    "alternates": [
+      "data360.harmonize.d360SmartMappingSuggest"
+    ]
+  },
+  {
+    "id": 73,
+    "query": "Preview the standard mapping before I commit it.",
+    "expected": "data360.harmonize.standardMapping.preview",
+    "intent": "read",
+    "alternates": [
+      "data360.harmonize.d360StandardMappingPreview"
+    ]
+  },
+  {
+    "id": 74,
+    "query": "Which identity resolution rulesets do we already have?",
+    "expected": "data360.harmonize.ir.list",
+    "intent": "read",
+    "alternates": [
+      "data360.harmonize.d360IrList",
+      "data360.harmonize.identity.list",
+      "data360.harmonize.d360IdentityResolutionsList"
+    ]
+  },
+  {
+    "id": 75,
+    "query": "Kick off identity resolution again for the retail ruleset.",
+    "expected": "data360.harmonize.ir.run",
+    "intent": "effect",
+    "alternates": [
+      "data360.harmonize.d360IrRun"
+    ]
+  },
+  {
+    "id": 76,
+    "query": "Is the calculated insight refresh still in progress?",
+    "expected": "data360.segment.ci.run.status",
+    "intent": "read",
+    "alternates": [
+      "data360.segment.d360CiRunStatus"
+    ]
+  },
+  {
+    "id": 77,
+    "query": "Recompute our customer lifetime value calculated insight now.",
+    "expected": "data360.segment.ci.run",
+    "intent": "effect",
+    "alternates": [
+      "data360.segment.d360CiRun"
+    ]
+  },
+  {
+    "id": 78,
+    "query": "What audience segments are in Data Cloud?",
+    "expected": "data360.segment.segment.list",
+    "intent": "read",
+    "alternates": [
+      "data360.segment.d360SegmentsList",
+      "data360.segment.segment.list.compat",
+      "data360.segment.d360SegmentList"
+    ]
+  },
+  {
+    "id": 79,
+    "query": "Publish the segment of shoppers who abandoned a cart.",
+    "expected": "data360.segment.segment.publish",
+    "intent": "effect",
+    "alternates": [
+      "data360.segment.d360SegmentPublish"
+    ]
+  },
+  {
+    "id": 80,
+    "query": "Where can we send audiences? Show our configured activation targets.",
+    "expected": "data360.activate.activationTarget.list",
+    "intent": "read",
+    "alternates": [
+      "data360.activate.d360ActivationTargetList"
+    ]
+  },
+  {
+    "id": 81,
+    "query": "Register a new webhook destination for Data Cloud data actions.",
+    "expected": "data360.activate.dataActionTarget.create",
+    "intent": "effect",
+    "alternates": [
+      "data360.activate.d360DataactionTargetCreate"
+    ]
+  },
+  {
+    "id": 82,
+    "query": "Which engagement signals are available for personalization?",
+    "expected": "data360.activate.personalization.engagementSignals.list",
+    "intent": "read",
+    "alternates": [
+      "data360.activate.p13n.engagementSignals.list",
+      "data360.activate.d360P13nEngagementSignalsList"
+    ]
+  },
+  {
+    "id": 83,
+    "query": "Check the status of the Data Cloud SQL query I submitted earlier.",
+    "expected": "data360.query.sql.status",
+    "intent": "read",
+    "alternates": [
+      "data360.query.d360QuerySqlStatus"
+    ]
+  },
+  {
+    "id": 84,
+    "query": "Stop that long-running SQL query in Data 360.",
+    "expected": "data360.query.sql.cancel",
+    "intent": "effect",
+    "alternates": [
+      "data360.query.d360QuerySqlCancel"
+    ]
+  },
+  {
+    "id": 85,
+    "query": "Get the next page of result rows for my completed Data Cloud SQL job.",
+    "expected": "data360.query.sql.rows",
+    "intent": "read",
+    "alternates": [
+      "data360.query.d360QuerySqlRows"
+    ]
+  },
+  {
+    "id": 86,
+    "query": "How many rows landed in the Orders data lake object?",
+    "expected": "data360.query.sql.countDlo",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 87,
+    "query": "When was this Data Cloud search index last processed? Show its history.",
+    "expected": "data360.semantic.searchIndex.processHistory",
+    "intent": "read",
+    "alternates": [
+      "data360.semantic.d360SearchIndexProcessHistory"
+    ]
+  },
+  {
+    "id": 88,
+    "query": "Which retrievers can our team use in Data 360?",
+    "expected": "data360.semantic.retriever.list",
+    "intent": "read",
+    "alternates": [
+      "data360.semantic.d360RetrieversList",
+      "data360.semantic.retriever.list.compat",
+      "data360.semantic.d360RetrieverList"
+    ]
+  },
+  {
+    "id": 89,
+    "query": "Make a copy of the sales semantic model for experiments.",
+    "expected": "data360.semantic.semanticModel.clone",
+    "intent": "effect",
+    "alternates": [
+      "data360.semantic.d360SdmClone"
+    ]
+  },
+  {
+    "id": 90,
+    "query": "What depends on this semantic model? I need to know before deleting it.",
+    "expected": "data360.semantic.semanticModel.dependencies",
+    "intent": "read",
+    "alternates": [
+      "data360.semantic.d360SdmDependencies"
+    ]
+  },
+  {
+    "id": 91,
+    "query": "Set up a regression prediction job definition to forecast order value.",
+    "expected": "data360.semantic.ml.predictionJobDef.createRegression",
+    "intent": "effect",
+    "alternates": [
+      "data360.semantic.d360PredictionJobDefCreateRegression"
+    ]
+  },
+  {
+    "id": 92,
+    "query": "Put the events from this Agentforce STDM session in chronological order.",
+    "expected": "data360.observe.stdm.sessionTimeline",
+    "intent": "read",
+    "alternates": [
+      "data360.observe.agentObservability.stdmSessionTimeline"
+    ]
+  },
+  {
+    "id": 93,
+    "query": "Which operations were slow? Summarize latency across agent traces.",
+    "expected": "data360.observe.trace.operationLatencySummary",
+    "intent": "read",
+    "alternates": [
+      "data360.observe.agentObservability.operationLatencySummary"
+    ]
+  },
+  {
+    "id": 94,
+    "query": "Find the platform traces where our agent hit errors.",
+    "expected": "data360.observe.trace.errorTraces",
+    "intent": "read",
+    "alternates": [
+      "data360.observe.agentObservability.platformErrorTraces"
+    ]
+  },
+  {
+    "id": 95,
+    "query": "Plan the full CSV ingestion journey in Data Cloud. Don't load anything yet.",
+    "expected": "data360.orchestrate.ingestCsv.plan",
+    "intent": "read",
+    "alternates": [
+      "data360.orchestrate.journey.ingestCsv.plan"
+    ]
+  },
+  {
+    "id": 96,
+    "query": "Carry out the whole CSV ingestion workflow in Data 360 now.",
+    "expected": "data360.orchestrate.ingestCsv.run",
+    "intent": "effect",
+    "alternates": [
+      "data360.orchestrate.journey.ingestCsv.run"
+    ]
+  },
+  {
+    "id": 97,
+    "query": "Which Data 360 resources belong to my workflow and could be cleaned up?",
+    "expected": "data360.orchestrate.cleanup.discoverOwned",
+    "intent": "read",
+    "alternates": [
+      "data360.orchestrate.journey.cleanup.discoverOwned"
+    ]
+  },
+  {
+    "id": 98,
+    "query": "Check the Data Cloud orchestration manifest for errors without running the workflow.",
+    "expected": "data360.orchestrate.manifest.validate",
+    "intent": "read",
+    "alternates": [
+      "data360.orchestrate.journey.manifest.validate"
+    ]
+  },
+  {
+    "id": 99,
+    "query": "Show sample requests for the generic Data 360 API tool.",
+    "expected": "data360.api.examples.get",
+    "intent": "read",
+    "alternates": []
+  },
+  {
+    "id": 100,
+    "query": "Send a GET request to a custom Data Cloud REST endpoint and return the response.",
+    "expected": "data360.api.rest.request",
+    "intent": "read",
+    "alternates": []
+  }
+]

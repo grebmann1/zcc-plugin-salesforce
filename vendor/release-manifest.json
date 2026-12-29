@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "package": "sf-agentic-tools",
-  "version": "0.2.1",
-  "tag": "v0.2.1",
-  "sourceCommit": "394e8bcb79d3adba048711ceee0eb54d9e6348c2",
+  "version": "0.3.1",
+  "tag": "v0.3.1",
+  "sourceCommit": "b10ab199bce73a5cc6a357faa267abac5080862a",
   "node": ">=22.19",
-  "npmIntegrity": "sha512-/ltyAAZLWZBYtMvtu8N/y7+k5JSRFmYTjl7hQizAeY5Nvgg5vGwppZ7N2VjKf8fJ3ajriA/yZJ8xCEyZTeK0kQ==",
+  "npmIntegrity": "sha512-C03Wu7vfqQytDsT0TOHViCvqdiaZU6r4w68LP2JnncRG4gPH5KC6Ivhj7iuFtZ9mQ2Fvh9BzqNrkq08PRxSb5w==",
   "assets": [
     {
-      "name": "sf-agentic-tools-0.2.1.tgz",
-      "size": 1710629,
-      "sha256": "900598cd22538cb99f4cd027de1d3c0cbc559e0c48cb817afdafc3ece7570090"
+      "name": "sf-agentic-tools-0.3.1.tgz",
+      "size": 1898252,
+      "sha256": "e591a080eff9553fd22cafceb07e97547e736a60ea65e4468d4b47c1d034ac57"
     },
     {
-      "name": "sf-agentic-tools-0.2.1-catalog.json",
-      "size": 182942,
-      "sha256": "892af2a19726995f9a220982bab1d5522833e62fab1b4d357ee26145c09e8242"
+      "name": "sf-agentic-tools-0.3.1-catalog.json",
+      "size": 183215,
+      "sha256": "b405fe0c0c610c52b233bd57354e8ae3f0e20df1f0257bee838fa2393fa5ca2f"
     }
   ]
 }

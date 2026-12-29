@@ -1822,7 +1822,7 @@
           },
           "limit": {
             "type": "number",
-            "description": "Maximum items to show inline. Artifacts remain complete."
+            "description": "For component.list, a positive integer limiting returned bundles. Other actions use this for inline display."
           },
           "include_source": {
             "type": "boolean",
@@ -1861,6 +1861,12 @@
               "file_only"
             ],
             "description": "Reserved output mode for future richer output."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Zero-based start in the filtered component.list inventory."
           }
         }
       },

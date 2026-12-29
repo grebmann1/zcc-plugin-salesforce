@@ -188,11 +188,33 @@ never depend on sf-agentic-tools. Other plugins consume `SalesforcePluginSdk`
 from this plugin's `/sdk` export (`toolCatalog`, `toolDescribe`, `toolInvoke`,
 `toolReadResult`) instead of importing toolkit internals.
 
-The pinned v0.2.1 release is vendored with its manifest, SHA-256 and license under
+The pinned v0.3.1 release is vendored with its manifest, SHA-256 and license under
 `vendor/`. `build-toolkit.mjs` verifies it and builds a standalone SDK plus its
 runtime resources; release packages ship `toolkit-runtime`, with no dependency
 on the source checkout or node_modules. CLI prerequisites such as Salesforce CLI
 and Java are discovered at runtime; consult each action's prerequisites.
+
+### Code Mode for agents
+
+Both and Toolkit expose tools from **SF-PI** outside the Pi harness through the
+pinned TypeScript SDK. Use `sf_search` to discover methods and `sf_execute` to
+combine allowed reads in a single isolated program. For example, in a local DX
+project, list two components and inspect the first one if present.
+
+```sh
+zcc sf tool sf_search --input '{"query":"sf.lwc.component.inspect","limit":1}' --json
+zcc sf tool sf_execute --input '{"code":"const list = await sf.lwc.component.list({limit:2}); if (!list.ok) return list.error; const first = list.data.components[0]; if (!first) return []; const item = await sf.lwc.component.inspect({component:first.name}); return {name:first.name, status:item.status, runId:item.execution?.runId};"}' --json
+```
+
+Search works on remote projects too. A match with `permissions.access` set to
+`policy` is eligible for execution. Zana checks access on every call and supplies
+the project and org. Up to eight calls may run in one program, including searches.
+SOQL sample and run requests are capped at 25 rows. Return at most 24,000 bytes
+of JSON. A program can return metadata selectors and request a new local XML
+file with `saveManifest`. Zana shows the complete XML and destination for one
+human approval after the program finishes. Existing files cannot be overwritten.
+Use regular tools for org writes, exports and tests. See the [toolkit skill](skills/salesforce-toolkit/SKILL.md) for the
+permitted reads and [SDK notes](SDK.md#code-mode) for the integration boundary.
 
 ## Agentforce Studio
 

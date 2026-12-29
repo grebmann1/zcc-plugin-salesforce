@@ -40,6 +40,18 @@ start_agent main:
 `);
   const load = await isolatedLoader(dir);
   const runtime = await load(); expect(await load()).toBe(runtime);
+  const { sf_search, sf_execute } = runtime.createCodeModeTools!({
+    workspace, artifactDir: join(dir, 'evidence'), readPolicy: { methods: ['flow.quality.rules'] }
+  });
+  expect((runtime as typeof import('sf-agentic-tools')).listActionMethods()).toHaveLength(850);
+  expect((await sf_search.execute({ query: 'sf.flow.quality.rules' })).matches[0]?.method).toBe('sf.flow.quality.rules');
+  await expect(sf_execute.execute({ code: `
+    const rules = await sf.flow.quality.rules();
+    const ok: boolean = rules.ok;
+    return { ok, node: typeof process, net: typeof fetch };
+  ` })).resolves.toEqual({ ok: true, node: 'undefined', net: 'undefined' });
+  await expect(sf_execute.execute({ code: 'return await sf.lwc.component.list()' })).rejects.toMatchObject({ code: 'AUTHORIZATION' });
+  expect(await readFile(join(dir, 'toolkit-runtime/THIRD_PARTY_NOTICES.md'), 'utf8')).toContain('QuickJS Javascript Engine');
   const options = { workspace, artifactDir: join(dir, 'evidence'), allowEffects: false, signal: new AbortController().signal, timeoutMs: 60_000 };
   for (const [name, input] of [
     ['sf_flow', { action: 'quality.rules' }], ['code_analyzer', { action: 'recipes' }],

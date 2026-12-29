@@ -39,7 +39,7 @@ describe('provider boundary', () => {
     expect(toolProvider('bad')).toBe('both'); expect(toolProvider('builtin')).toBe('builtin'); expect(toolProvider('toolkit')).toBe('toolkit');
     expect(providerTools('builtin', true)).toEqual(['sf_soql', 'sf_apex', 'sf_lwc', 'sf_agent', 'sf_workbench']);
     expect(providerTools('builtin', false)).toEqual(['sf_workbench', 'sf_agent']);
-    expect(providerTools('toolkit', true)).toEqual(['sf_workbench', 'sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata']);
+    expect(providerTools('toolkit', true)).toEqual(['sf_workbench', 'sf_tools', 'sf_flow', 'code_analyzer', 'sf_metadata', 'sf_search', 'sf_execute']);
     expect(providerTools('both', false)).toContain('sf_agent');
     expect(toolkitNativeSchema('sf_flow').properties).not.toHaveProperty('target_org');
     expect(toolkitNativeSchema('sf_flow').properties).not.toHaveProperty('workspace');
