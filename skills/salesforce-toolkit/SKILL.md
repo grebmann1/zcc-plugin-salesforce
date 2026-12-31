@@ -70,6 +70,10 @@ Use `sf_tools` to discover and execute the pinned sf-agentic-tools SDK:
 4. `{ "action": "result.read", "runId": "<returned ID>", "pointer": "/data", "offset": 0, "limit": 20 }` retrieves retained evidence.
 
 `sf_flow`, `code_analyzer` and `sf_metadata` also accept toolkit inputs directly.
+For the 58-rule Flow review catalog use `quality_profile: "review"`. The Zana
+gateway keeps `diagnose.file` local. After `fix.apply`, check `data.applied`
+for the edit and `data.clean` for remaining findings. A warning can mean the
+edit succeeded. Review the new diagnostics before requesting another fix.
 Use the gateway for toolkit `sf_soql`, `sf_apex`, `sf_lwc`, all four
 `agentscript_*` tools and eleven `data360_*` tools. In Both mode the original
 `sf_soql`, `sf_apex`, `sf_lwc` and `sf_agent` contracts remain available directly.

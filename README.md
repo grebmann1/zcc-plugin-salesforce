@@ -188,11 +188,16 @@ never depend on sf-agentic-tools. Other plugins consume `SalesforcePluginSdk`
 from this plugin's `/sdk` export (`toolCatalog`, `toolDescribe`, `toolInvoke`,
 `toolReadResult`) instead of importing toolkit internals.
 
-The pinned v0.3.1 release is vendored with its manifest, SHA-256 and license under
+The pinned v0.3.2 release is vendored with its manifest, SHA-256 and license under
 `vendor/`. `build-toolkit.mjs` verifies it and builds a standalone SDK plus its
 runtime resources; release packages ship `toolkit-runtime`, with no dependency
 on the source checkout or node_modules. CLI prerequisites such as Salesforce CLI
 and Java are discovered at runtime; consult each action's prerequisites.
+
+The review profile exposes 58 Flow rules. Zana keeps Flow file diagnosis
+local. After a successful `fix.apply`, `data.applied` confirms the edit and
+`data.clean` indicates whether findings remain. A warning with an applied
+edit calls for reviewing the updated diagnostics before another repair.
 
 ### Code Mode for agents
 

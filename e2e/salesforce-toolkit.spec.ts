@@ -90,6 +90,10 @@ export default class Tile extends LightningElement {}`);
     expect(exit, stdout).toBe(expectedExit);
     return JSON.parse(stdout);
   };
+  expect(await invoke('sf_execute', { code: `
+    const result = await sf.flow.quality.rules({quality_profile: 'review'});
+    return { count: result.data.count, distinct: new Set(result.data.rules.map(rule => rule.id)).size };
+  ` })).toEqual({ count: 58, distinct: 58 });
   const match = await invoke('sf_search', { query: 'sf.lwc.component.inspect', limit: 1 });
   expect(match.matches).toMatchObject([{ method: 'sf.lwc.component.inspect', permissions: { access: 'policy' } }]);
   const result = await invoke('sf_execute', { code: `
@@ -127,7 +131,7 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   const projectId = await win.evaluate(async path => { const r=await window.cc.projects.add(path); if(!r.ok) throw Error(r.message); return r.value.id; },join(home,'dx'));
   const invoke = (tool:string,input:unknown) => win.evaluate(({ projectId,tool,input }) => window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ projectId,action:'call',tool,input }), { projectId,tool,input }) as Promise<any>;
   const catalog:any = await win.evaluate(()=>window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ action:'list' }));
-  expect(catalog.version).toBe('0.3.1');
+  expect(catalog.version).toBe('0.3.2');
   expect(catalog.tools).toHaveLength(21);
   const soql = await invoke('sf_soql', { action: 'lsp.status' });
   expect(soql, JSON.stringify(soql)).toMatchObject({ ok: true });
