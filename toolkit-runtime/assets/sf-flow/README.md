@@ -45,7 +45,7 @@ The intended loop is:
 6. Use `lifecycle.status` for read-only REST state. When explicitly requested, use `deploy.activate` for one local Flow, `lifecycle.activate` for one exact existing version, or `lifecycle.deactivate` for deterministic cleanup.
 7. Run the smallest relevant targeted Flow test when an eligible Flow test exists in the org.
 
-A successful local diagnosis does not establish deployment readiness. Salesforce check-only validation is the platform evidence boundary.
+The standalone SDK keeps `diagnose.file` local even with a client-level target. Pass `target_org` on the call to check object and field references, field capabilities, picklist literals, required create fields and subflow inputs. Each diagnosis checks up to 25 distinct objects and 25 subflows. More objects set `schema_grounding.truncated`. More subflows stop the diagnosis. Local results return `schema_grounding: null`. Diagnosis alone cannot establish deployment readiness. Salesforce check-only validation is the platform evidence boundary.
 
 Lifecycle mutations require an explicit target org and `allow_mutation=true`, remain Guardrail-mediated, and refuse production or unknown orgs. `deploy.activate` leaves the checked-in file unchanged by staging a temporary Active copy. `lifecycle.activate` never guesses latest. `lifecycle.deactivate` deploys `FlowDefinition` metadata with `<activeVersionNumber>0</activeVersionNumber>`, then verifies `FlowDefinitionView.IsActive=false` and `ActiveVersionId=null`; schedule-triggered Flows also require no matching `CronTrigger`. See [`AGENT_GUIDE.md`](./AGENT_GUIDE.md#activation-and-deactivation).
 

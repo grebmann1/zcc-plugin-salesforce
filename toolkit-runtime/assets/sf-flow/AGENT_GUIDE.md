@@ -107,7 +107,7 @@ Verify fixture records, logs, trace flags, and other temporary runtime state sep
 
 ## Evidence boundaries
 
-- `diagnose.file` proves only the small local deterministic rule set.
+- `diagnose.file` runs locally unless you pass `target_org` on that call. An explicit target adds read-only checks for objects, fields, field capabilities, picklist values, required create fields and subflow inputs. Inspect `schema_grounding` for unresolved objects and partial coverage. Diagnosis alone cannot establish deployment readiness.
 - `validate.check` reports the exact-source job ID and each check result. A passing Active check sets `activation_ready` to true. An already Active source requires one check. Each job uses temporary metadata and `checkOnly=true`.
 - `deploy.activate` and `lifecycle.activate` prove activation only after successful check-only, deployment, and REST resulting-state verification; they do not prove business behavior.
 - `lifecycle.deactivate` proves inactive Flow definition state and scheduled-job cleanup, not cleanup of business records or external side effects.
