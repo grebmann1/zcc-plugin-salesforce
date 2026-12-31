@@ -1,0 +1,34 @@
+name: Windows checks (informational)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['lib/**', 'src/**', 'scripts/**', 'e2e/**', 'package*.json', 'vendor/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    # Informational: a failure here must not block a merge. Do not make this
+    # check required until the exclude list below is empty.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package
+      - run: npm run check:package
+      # Full suite minus known Windows-only failures. Remove an entry when its
+      # cause is fixed. plugin-contract.test.ts: 2 tests fail under win32
+      # (project-folder containment check; see PR description).
+      # org-sync.test.ts: 1 test fails on the GitHub Windows runner only
+      # (package-directory containment; likely the 8.3 short temp path vs
+      # realpath, not yet confirmed). Tracked as a separate item.
+      - run: npx vitest run --exclude src/plugin-contract.test.ts --exclude src/org-sync.test.ts
