@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { stageSpecSource } from './stage-spec.mjs';
-import { pnpmSpawn, spawnFailureMessage } from './pnpm-command.mjs';
+import { pnpmSpawn, spawnFailureMessage, spawnSignalMessage } from './pnpm-command.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const host = process.env.ZCC_HOST_REPO && resolve(process.env.ZCC_HOST_REPO);
 if (!host || !existsSync(join(host, 'e2e/fixtures/app.ts'))) throw Error('Set ZCC_HOST_REPO to a Zana checkout for built Electron integration tests.');
@@ -55,8 +55,16 @@ export const test = base.extend({ app: async ({ app, home, launchEnv }, use) => 
     source = stageSpecSource(source, root, host);
     writeFileSync(join(staged, name), source);
   }
-  const pnpm = pnpmSpawn(['test:e2e', '--', staged, ...process.argv.slice(2)]);
+  let pnpm;
+  try {
+    pnpm = pnpmSpawn(['test:e2e', '--', staged, ...process.argv.slice(2)]);
+  } catch (error) {
+    console.error(error.message);
+  }
+  if (pnpm) {
   const run = spawnSync(pnpm.command, pnpm.args, { ...pnpm.options, cwd: host, stdio: 'inherit', env: { ...process.env, ZCC_BUNDLED_PLUGINS_DIR: overlay, SALESFORCE_PLUGIN_RUNTIME: join(root, 'dist/plugin') } });
   if (run.error) console.error(spawnFailureMessage(run.error));
+  else if (spawnSignalMessage(run)) console.error(spawnSignalMessage(run));
   process.exitCode = run.status ?? 1;
+  } else process.exitCode = 1;
 } finally { rmSync(staged, { recursive: true, force: true }); }
