@@ -1,4 +1,5 @@
 import { AGENT_SCRIPT_EXAMPLES } from '../plugins/salesforce/lib/agent-script-model.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { selectPicklistValue } from './fixtures/picklist.js';
 import { selectTitlebarControl } from './fixtures/titlebar-controls.js';
 import { execFileSync } from 'node:child_process';
@@ -89,7 +90,7 @@ const test = base.extend<{ extraOpportunityCount: number }>({
     mkdirSync(bin, { recursive: true });
     const org = { alias: 'crm-fixture', username: 'rep@example.test', orgId, instanceUrl: 'https://127.0.0.1:' + address.port,
       connectedStatus: 'Connected', isSandbox: true, apiVersion: '62.0' };
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args=process.argv.slice(2),org=${JSON.stringify(org)};
 const second={...org,alias:'second',username:'other@example.test',orgId:'00D000000000002AAA'};
 const target=args[args.indexOf('--target-org')+1];

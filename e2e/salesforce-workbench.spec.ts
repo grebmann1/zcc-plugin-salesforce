@@ -1,4 +1,5 @@
 import { selectPicklistValue, expectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { openThreadToolLauncher } from './fixtures/thread-tool-panel.js';
 import { selectSalesforceSection } from './fixtures/salesforce-navigation.js';
 import { createServer } from "node:http";
@@ -82,13 +83,13 @@ const test = base.extend({
     const address = server.address() as { port: number };
     const bin = join(home, "bin");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(
-      join(bin, "sf"),
-      `#!${process.execPath}
+    installFakeSf(
+      bin,
+      `
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const { dirname, join } = require('node:path');
-const tracePath = join(dirname(__dirname), 'sf-trace.jsonl');
+const tracePath = join(dirname(FAKE_SF_BIN), 'sf-trace.jsonl');
 fs.appendFileSync(tracePath, JSON.stringify({ args, cwd: process.cwd(), home: process.env.HOME, keychain: process.env.SF_USE_GENERIC_UNIX_KEYCHAIN ?? null }) + '\\n');
 const alias = args[args.indexOf('--target-org') + 1] || 'dev';
 const org = { alias, username: alias + '@example.com', orgId: '00D000000000001', instanceUrl: 'http://127.0.0.1:${address.port}', isSandbox: alias !== 'org-158', isScratchOrg: false, isScratch: false, accessToken: 'FAKE_PRIVATE_TOKEN', apiVersion: '62.0' };

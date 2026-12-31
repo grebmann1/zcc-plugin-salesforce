@@ -1,4 +1,5 @@
 import { selectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, rmSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { test as base, expect } from './fixtures/app.js';
@@ -9,7 +10,7 @@ const test = base.extend({
     const bin = join(home, 'sf-bin');
     mkdirSync(bin, { recursive: true });
     mkdirSync(join(home, 'projects'));
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);

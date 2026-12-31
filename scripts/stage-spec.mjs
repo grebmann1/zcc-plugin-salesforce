@@ -10,6 +10,7 @@ const joinForward = (...paths) => fwd(join(...paths.map(fwd)));
 export function stageSpecSource(source, root, host) {
   source = source.replaceAll("'./fixtures/salesforce-navigation.js'", "'" + joinForward(root, 'e2e/fixtures/salesforce-navigation.ts') + "'");
   source = source.replaceAll("'./fixtures/picklist.js'", "'" + joinForward(root, 'e2e/fixtures/picklist.ts') + "'");
+  source = source.replaceAll("'./fixtures/fake-sf.js'", JSON.stringify(joinForward(root, 'e2e/fixtures/fake-sf.ts')));
   source = source.replaceAll("'./fixtures/app.js'", "'./app.js'").replaceAll('"./fixtures/app.js"', '"./app.js"');
   source = source.replaceAll("'./fixtures/", "'" + joinForward(host, 'e2e/fixtures/')).replaceAll('"./fixtures/', '"' + joinForward(host, 'e2e/fixtures/'));
   source = source.replaceAll("'./sdk/", "'" + joinForward(host, 'e2e/sdk/')).replaceAll('"./sdk/', '"' + joinForward(host, 'e2e/sdk/'));

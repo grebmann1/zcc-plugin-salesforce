@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, cpSync, readdirSync, realpathSync } from 'node:fs';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { join, delimiter, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectPicklistValue } from './fixtures/picklist.js';
@@ -26,11 +27,11 @@ const test = base.extend({
     writeFileSync(join(home, 'sf-mode'), 'success');
     // The toolkit filters custom environment variables before spawning commands.
     // Resolve fixture control files beside this fake CLI instead.
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const { join, dirname } = require('node:path');
-const fixtureHome = dirname(__dirname);
+const fixtureHome = dirname(FAKE_SF_BIN);
 fs.appendFileSync(join(fixtureHome, 'sf-toolkit-trace.jsonl'), JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
 const mode = fs.readFileSync(join(fixtureHome, 'sf-mode'), 'utf8');
 if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'approval-orgs'))) {
