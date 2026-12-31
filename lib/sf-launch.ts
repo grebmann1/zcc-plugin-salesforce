@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { posix } from 'node:path';
 
 /**
  * An npm install of sf starts with an env shebang. Run its official JS entry
@@ -9,9 +9,9 @@ import { delimiter, isAbsolute, join } from 'node:path';
 export function sfLaunch(args: string[], path = process.env.PATH ?? '', platform = process.platform,
   resolve: (file: string) => string = realpathSync) {
   if (platform !== 'win32') {
-    for (const dir of path.split(delimiter).filter(isAbsolute).slice(0, 256)) {
+    for (const dir of path.split(posix.delimiter).filter(posix.isAbsolute).slice(0, 256)) {
       try {
-        const file = resolve(join(dir, 'sf'));
+        const file = resolve(posix.join(dir, 'sf'));
         if (file.endsWith('/@salesforce/cli/bin/run.js')) {
           return { command: process.execPath, args: [file, ...args] };
         }

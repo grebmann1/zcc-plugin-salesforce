@@ -1,4 +1,5 @@
 import { selectPicklistValue, expectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { selectSalesforceSection } from './fixtures/salesforce-navigation.js';
 import { openThreadToolLauncher } from './fixtures/thread-tool-panel.js';
 import { createServer } from 'node:http';
@@ -25,7 +26,7 @@ const test = base.extend({
     const address = server.address() as { port: number };
     const bin = join(home, 'bin');
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const orgs = ['studio', 'second'].map((alias, i) => ({ alias, username: alias + '@example.com', orgId: '00D00000000000' + (i + 1), instanceUrl: process.env.SF_E2E_URL, isSandbox: true, isScratchOrg: false, apiVersion: '62.0' }));
 const target = args[args.indexOf('--target-org') + 1];
@@ -408,7 +409,11 @@ test('Salesforce hub: project tools, recent agents, themes, narrow layout and St
   if (await trust.isVisible().catch(() => false)) await trust.click();
   await expect.poll(() => main.evaluate(async () => (await window.cc.pluginApps.list()).find(p => p.id === 'salesforce')?.status), { timeout: 30_000 }).toMatch(/running|needs-configuration/);
   // Wait for the complete bundled startup before the test starts an agent.
-  expect(await main.evaluate(() => window.cc.pluginApps.setEnabled('salesforce', true))).toMatchObject({ ok: true });
+  // The status can read running a moment before the host accepts the enable; poll, and keep the reason a rejection gives.
+  await expect.poll(() => main.evaluate(async () => {
+    const result = await window.cc.pluginApps.setEnabled('salesforce', true);
+    return result.ok ? 'ok' : `${result.code}: ${result.message}`;
+  }), { timeout: 30_000 }).toBe('ok');
   const projectId = await main.evaluate(async path => {
     const added = await window.cc.projects.add(path); if (!added.ok) throw Error(added.message); return added.value.id;
   }, join(home, 'dx'));

@@ -1,4 +1,5 @@
 import { selectPicklistValue, readPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { selectSalesforceSection } from './fixtures/salesforce-navigation.js';
 import type { Locator } from '@playwright/test';
 import { openThreadToolLauncher } from './fixtures/thread-tool-panel.js';
@@ -149,7 +150,7 @@ const test = base.extend({
       }
     `);
     const bin = join(home, 'bin'); mkdirSync(bin);
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const fs = require('node:fs');
 const path = require('node:path');
@@ -877,9 +878,9 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
   await page.getByRole('listbox', { name: 'Agentforce preview file' }).getByRole('option').click();
   await expect(picker).toContainText('Customer_Service_Agent_With_A_Long_Name');
 
-  // The host unmounts Preview here; returning must restore its picker choice.
+  // Preview can stay mounted while hidden. Returning must preserve its picker choice.
   await panel.getByTestId('thread-info-pin').click();
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeHidden();
   await panel.locator('.thread-secondary-tabs').getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(picker).toContainText('Customer_Service_Agent_With_A_Long_Name');
 
@@ -968,7 +969,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
     await expect(typeBrowser.getByRole('button', { name: /Order request c__OrderRequest/ })).toBeVisible();
     const commonStyle = await referenceStyle(typeBrowser.locator('.sf-reference-row').first());
     expect(await typeBrowser.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: testInfo.outputPath(`thread-agent-types-${theme}.png`) });
+    await captureElectronScreenshot(app.electron, page, testInfo.outputPath(`thread-agent-types-${theme}.png`));
     await typeBrowser.getByRole('button', { name: 'Components 1', exact: true }).click();
     await expect(typeBrowser.locator('.sf-reference-row')).toHaveCount(1);
     expect(await referenceStyle(typeBrowser.locator('.sf-reference-row'))).toEqual(commonStyle);
@@ -1004,7 +1005,7 @@ test('Thread Agent and Preview panels retain their agent when switching tabs, an
     expect((await list.boundingBox())!.height).toBeGreaterThan((await actions.boundingBox())!.height - 4);
     await selectedRow.scrollIntoViewIfNeeded();
     const listScroll = await list.evaluate(el => el.scrollTop);
-    await page.screenshot({ path: testInfo.outputPath(`thread-agent-actions-list-${theme}.png`) });
+    await captureElectronScreenshot(app.electron, page, testInfo.outputPath(`thread-agent-actions-list-${theme}.png`));
     await selectedRow.focus();
     await selectedRow.press('Enter');
     const detail = actions.locator('[data-testid="agent-action-panel"]:visible');
@@ -1135,6 +1136,7 @@ test('Org preview: agent-scoped target, employee-agent simulation and an unclipp
 });
 
 test('Preview context: Context tab, setup, typed snapshots and restart work in both preview surfaces', async ({ app, home }, testInfo) => {
+  test.setTimeout(300_000);
   const contextSource = `variables:
     sessionId: linked string
         source: @MessagingSession.Id
@@ -1360,9 +1362,11 @@ ${['accountId', 'accountName', 'currentObjectApiName', 'currentRecordId', 'oppor
   await caseRow.click();
   await tests.getByRole('tab', { name: 'Variables', exact: true }).click();
   const caseVariables = tests.locator('.sf-case-variables');
-  await expect(caseVariables.getByLabel('Variable preset', { exact: true })).toBeEnabled();
-  await selectPicklistValue(caseVariables.getByLabel('Variable preset', { exact: true }), '');
-  await selectPicklistValue(caseVariables.getByLabel('Variable preset', { exact: true }), presetId);
+  const casePreset = caseVariables.getByLabel('Variable preset', { exact: true });
+  await expect(casePreset).toContainText('Unverified customer · revision 1');
+  await selectPicklistValue(casePreset, { label: 'Runtime defaults' });
+  await expect(casePreset).toHaveText('Runtime defaults');
+  await selectPicklistValue(casePreset, presetId);
   await expect(caseVariables.getByLabel('verified value', { exact: true })).toHaveText('False');
   await caseVariables.getByLabel('retryCount value', { exact: true }).fill('2');
   await caseVariables.getByRole('button', { name: 'Save case variables', exact: true }).click();
@@ -1407,6 +1411,14 @@ ${['accountId', 'accountName', 'currentObjectApiName', 'currentRecordId', 'oppor
   await expect(lab.getByRole('textbox', { name: 'Customer goal', exact: true })).toHaveValue('Understand supported requests');
   await expect(lab.getByLabel('retryCount value', { exact: true })).toHaveValue('0');
   await lab.getByRole('button', { name: 'Manage scenarios', exact: true }).click();
+  // Pin revision 1 in a batch before editing the shared definition.
+  await scenarios.getByRole('button', { name: 'Add to batch', exact: true }).click();
+  await editScenario(simulations, 'Reusable customer');
+  const batchGoal = simulations.getByLabel('Scenario 4 goal', { exact: true });
+  await expect(batchGoal).toHaveValue('Understand supported requests');
+  await batchGoal.fill('Local goal for this batch');
+  await tests.getByRole('button', { name: 'Scenarios', exact: true }).click();
+  await editScenario(scenarios, 'Reusable customer');
   await scenarios.getByRole('tab', { name: 'Setup', exact: true }).click();
   await scenarios.getByLabel('Scenario 4 goal', { exact: true }).fill('Updated shared goal');
   await scenarios.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -1416,6 +1428,14 @@ ${['accountId', 'accountName', 'currentObjectApiName', 'currentRecordId', 'oppor
   await expect(lab.getByText(/Based on Reusable customer · revision 1/)).toBeVisible();
   await lab.getByRole('button', { name: 'Manage scenarios', exact: true }).click();
   await scenarios.getByRole('button', { name: 'Add to batch', exact: true }).click();
+  await editScenario(simulations, 'Reusable customer');
+  await expect(batchGoal).toHaveValue('Local goal for this batch');
+  const update = simulations.getByRole('button', { name: 'Update to revision 2', exact: true });
+  await expect(update).toBeVisible();
+  await captureElectronScreenshot(app.electron, page, testInfo.outputPath('batch-scenario-update.png'));
+  await update.click();
+  await expect(batchGoal).toHaveValue('Updated shared goal');
+  await expect(update).toHaveCount(0);
   if (await simulations.getByRole('button', { name: '← All scenarios', exact: true }).isVisible()) await simulations.getByRole('button', { name: '← All scenarios', exact: true }).click();
   for (const name of ['Happy path', 'Missing details', 'Stay in scope']) await simulations.getByRole('checkbox', { name, exact: true }).uncheck();
   await simulations.getByRole('button', { name: 'Run 1 conversation', exact: true }).click();
@@ -2226,6 +2246,8 @@ test('Agentforce Release RPC: a Zana-drawn sheet approves Publish and Activate; 
   expect(prepared).toMatchObject({ ok: true, data: { request: { binding } } });
   const pending = request(prepared.data.request);
   await expect.poll(sheetText).toContain(`Publish ${apiName}`);
+  // The revision sits under "Technical details", a closed disclosure whose text is not in innerText.
+  await sheet(`document.querySelector('details').open = true`);
   const text = await sheetText();
   expect(text).toContain('studio (sandbox)');
   expect(text).toContain(revision.slice(0, 12));
@@ -4455,6 +4477,8 @@ test('AgentScript Studio live sync: an agent edit of the open file shows in the 
   expect(await agentWrite('CONFLICT_AGENT_EDIT')).toMatchObject({ ok: true });
   const bar = editor.locator('.sf-proposal-bar');
   await expect(bar).toContainText('File changed on disk', { timeout: 10_000 });
+  // Monaco renders only the visible rows and the proposal adds a bar and zones above them: scroll back to the typed line.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
   await expect(lines).toContainText('USER_UNSAVED_EDIT');
   await captureElectronScreenshot(app.electron, page, testInfo.outputPath('live-sync-conflict.png'));
   await bar.getByRole('button', { name: 'Accept all' }).click();
@@ -5339,7 +5363,7 @@ test('Thread Builder tools: independent workspaces, retained drafts, full Evals 
   await scorers.getByLabel('Name', { exact: true }).fill('Thread policy rule');
   await scorers.getByLabel('Text to match', { exact: true }).fill('order number');
   await panel.getByTestId('thread-info-pin').click();
-  await expect(scorers).toHaveCount(0);
+  await expect(scorers).toBeHidden();
   await panel.locator('.thread-secondary-tabs').getByRole('button', { name: 'Scorers', exact: true }).click();
   await expect(scorers.getByLabel('Name', { exact: true })).toHaveValue('Thread policy rule');
   await scorers.getByRole('button', { name: 'Save scorer', exact: true }).click();

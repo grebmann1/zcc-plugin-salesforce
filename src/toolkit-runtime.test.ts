@@ -1,6 +1,7 @@
 import { mkdtemp, rm, mkdir, writeFile, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { installFakeAnalyzerProbes, installFakeSf } from '../e2e/fixtures/fake-sf.js';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { build } from 'esbuild';
@@ -56,6 +57,28 @@ start_agent main:
   await expect(sf_execute.execute({ code: 'return await sf.lwc.component.list()' })).rejects.toMatchObject({ code: 'AUTHORIZATION' });
   expect(await readFile(join(dir, 'toolkit-runtime/THIRD_PARTY_NOTICES.md'), 'utf8')).toContain('QuickJS Javascript Engine');
   const options = { workspace, artifactDir: join(dir, 'evidence'), allowEffects: false, signal: new AbortController().signal, timeoutMs: 60_000 };
+  // Exercise the bundled process adapter with no real CLI, Java, Python or org.
+  const bin = join(dir, 'fixture tools');
+  installFakeSf(bin, `
+    const args = process.argv.slice(2).join(' ');
+    if (args === '--version') console.log('fixture CLI');
+    else if (args === 'plugins inspect @salesforce/plugin-code-analyzer --json') console.log('[{"version":"9.8.7"}]');
+    else process.exitCode = 1;
+  `);
+  installFakeAnalyzerProbes(bin);
+  const previousPath = process.env.PATH;
+  try {
+    process.env.PATH = bin;
+    const doctor = await runtime.executeTool('code_analyzer', { action: 'doctor' }, options);
+    expect(doctor.data.doctor).toMatchObject({
+      sf: { ok: true, detail: 'fixture CLI' }, plugin: { ok: true, version: '9.8.7' },
+      java: { ok: true, detail: 'Fixture Java 21' }, python: { ok: true, detail: 'Fixture Python fallback' }
+    });
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+  await expect(sf_execute.execute({ code: 'return await sf.codeAnalyzer.doctor()' })).rejects.toMatchObject({ code: 'AUTHORIZATION' });
   for (const [name, input] of [
     ['sf_flow', { action: 'quality.rules', quality_profile: 'review' }], ['code_analyzer', { action: 'recipes' }],
     ['sf_metadata', { action: 'manifest', metadata: [{ type: 'ApexClass', fullName: 'Example' }] }],

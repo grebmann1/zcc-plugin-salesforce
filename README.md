@@ -384,6 +384,10 @@ Operators are `equals`, `contains`, `less_than` and `greater_than`. Every record
 
 **Custom simulation scenarios.** Create reusable setups in **Scenarios**, then select them in **Batch simulations**. The catalogue shows the whole shared library alongside local batch copies. Use **Select all**, search and **Select matching**, or **Clear selection**; the count includes selections outside the current search. Open a scenario for local changes to its name, persona, goal, opening, success criteria, turn budget and variables, or add a one-off scenario. Use **Save as shared scenario** to keep that setup in the library. A batch allows 12 conversations total, including repeats, with up to four in parallel; an oversized selection explains the calculation and disables Run. Existing batch edits and source revisions stay pinned when you select a shared scenario again. A completed batch can restore its scenario definitions and variables for another run. **Test cases** is a separate set of saved message replays; its header shows the suite path and saved-case count. Scenarios and cases share independently scrolling catalogues and details, fixed detail actions, and a Back action on narrow panels.
 
+**Refresh one batch scenario.** When a shared scenario changes, open its copy in **Batch simulations** and choose **Update to revision N** to replace that copy, including its local edits and starting variables. The other scenarios, selection and earlier runs stay intact. Leave the button alone to keep the pinned revision. The option disappears when the copy is current or the source is removed.
+
+**Preview failures.** Studio identifies whether the agent failed while opening a session or during a numbered customer turn. It shows a bounded excerpt of the returned message, code and reason when available. Start a new run after correcting the problem.
+
 **Source navigation and Flow.** Comment and trace source links visibly select Script, including keyboard activation. Agent discovery skips build/cache folders, prioritizes source directories, retains explicitly opened files and reports incomplete scans. Successful source scan notices appear beside the source path under **Source information**. The official Flow canvas refits automatically after resizing, with **Fit view** and **Expand Flow** in one toolbar.
 
 ### Repeatable sandbox smoke
@@ -551,6 +555,12 @@ Cases can declare `prerequisites: ["Account selected", "Address form saved"]`. T
 ## Sandbox compatibility
 
 The optional toolkit loads through the fixed package import `#salesforce-toolkit`. The release check verifies that it resolves to the bundled SDK. The toolkit build verifies the pinned archive and catalog and rejects unbundled third-party imports.
+
+### Windows toolkit commands
+
+The plugin resolves the Salesforce CLI installer, staged updates and npm installations on Windows. Code Analyzer checks the local Salesforce CLI, Java and Python. Use `code_analyzer` with `action: "doctor"` to inspect these prerequisites. If a batch wrapper requires unsafe quoting, install the executable or use the standard Salesforce CLI layout.
+
+The launcher runs on the host. SF-PI Code Mode keeps the same read permissions on every platform. Use `sf_search` to check each method before calling it. For Code Analyzer, programs can read recipes. Run the doctor through the regular tool.
 
 ### macOS Keychain and the Salesforce CLI
 

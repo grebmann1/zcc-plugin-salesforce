@@ -1,4 +1,5 @@
 import { selectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
 import { openThreadToolLauncher } from './fixtures/thread-tool-panel.js';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync, cpSync } from 'node:fs';
@@ -148,7 +149,7 @@ const test = base.extend({
       }
     `);
     const bin = join(home, 'bin'); mkdirSync(bin);
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const args = process.argv.slice(2);
 const fs = require('node:fs');
 const path = require('node:path');

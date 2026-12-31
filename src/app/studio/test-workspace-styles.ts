@@ -20,7 +20,7 @@ export const TEST_WORKSPACE_STYLES = `
 .sf-sim-selection{display:flex;flex-direction:column;gap:8px}.sf-sim-selection>div{display:flex;gap:6px;flex-wrap:wrap}
 .sf-sim-catalogue-hint{color:var(--sf-muted);font-size:11px;margin-top:0;margin-bottom:0}
 .sf-sim-workspace .sf-sim-editor{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0;container-type:normal}
-.sf-sim-editor-body{flex:1;min-width:0;border:0;margin:0}.sf-sim-editor-head .sf-sim-editor-intro{margin:5px 0 12px}
+.sf-sim-editor-body{flex:1;min-width:0;border:0;margin:0}.sf-sim-editor-head .sf-sim-editor-intro{margin:5px 0 12px}.sf-sim-update{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px;padding:8px 10px;border:1px solid var(--sf-border);border-radius:6px;background:var(--sf-sunken)}.sf-sim-update>span{flex:1 1 240px}
 .sf-sim-editor-head .sf-sim-editor-title>input{font-size:16px;line-height:1.4}
 .sf-sim-editor-body .sf-sim-variables:first-child{border-top:0;margin-top:0;padding-top:0}
 .sf-sim-back{display:none;margin-bottom:12px}.sf-sim-setup{display:flex;flex-direction:column;flex:1;min-height:0;gap:12px}

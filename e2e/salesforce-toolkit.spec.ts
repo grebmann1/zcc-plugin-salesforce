@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, cpSync, readdirSync, realpathSync } from 'node:fs';
+import { installFakeAnalyzerProbes, installFakeSf } from './fixtures/fake-sf.js';
 import { join, delimiter, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectPicklistValue } from './fixtures/picklist.js';
@@ -26,11 +27,11 @@ const test = base.extend({
     writeFileSync(join(home, 'sf-mode'), 'success');
     // The toolkit filters custom environment variables before spawning commands.
     // Resolve fixture control files beside this fake CLI instead.
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const { join, dirname } = require('node:path');
-const fixtureHome = dirname(__dirname);
+const fixtureHome = dirname(FAKE_SF_BIN);
 fs.appendFileSync(join(fixtureHome, 'sf-toolkit-trace.jsonl'), JSON.stringify({ args, cwd:process.cwd(), home:process.env.HOME }) + '\\n');
 const mode = fs.readFileSync(join(fixtureHome, 'sf-mode'), 'utf8');
 if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'approval-orgs'))) {
@@ -46,9 +47,7 @@ if(args[0] === 'org' && args[1] === 'list' && fs.existsSync(join(fixtureHome,'ap
 } else if(args[0] === '--version') console.log('@salesforce/cli/2.fixture');
 else console.log(JSON.stringify({ status:0, result:{ nonScratchOrgs:[] } }));
 `, { mode: 0o700 });
-    writeFileSync(join(bin, 'java'), `#!${process.execPath}\nconsole.error('Fixture Java 21');`, { mode: 0o700 });
-    writeFileSync(join(bin, 'python3'), `#!${process.execPath}\nprocess.exitCode=1;`, { mode: 0o700 });
-    writeFileSync(join(bin, 'python'), `#!${process.execPath}\nconsole.log('Fixture Python fallback');`, { mode: 0o700 });
+    installFakeAnalyzerProbes(bin);
     await use({ ZCC_FAKE_PROVIDER: '1', ZCC_BUNDLED_PLUGINS_DIR: bundle, ZCC_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD:'0', NODE_PATH:'', PATH:`${bin}${delimiter}${process.env.PATH ?? ''}` });
   }
 });
@@ -144,7 +143,7 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   const manifest = await invoke('sf_metadata',{ action:'manifest',metadata:[{ type:'ApexClass',fullName:'Example' }] }); expect(manifest,JSON.stringify(manifest)).toMatchObject({ ok:true }); expect(manifest.data.xml).toContain('ApexClass');
   const lwc = await invoke('sf_lwc',{ action:'file.diagnose',file:'broken.js' }); expect(lwc,JSON.stringify(lwc)).toMatchObject({ tool:'sf_lwc' }); expect(lwc.diagnostics.length).toBeGreaterThan(0);
   const agent = await invoke('agentscript_authoring',{ verb:'compile',mode:'check',agent_file:'Example.agent' }); expect(agent,JSON.stringify(agent)).toMatchObject({ ok:true,data:{ clean:true,compiled_via:'local' } });
-  const doctor = await invoke('code_analyzer',{ action:'doctor' }); expect(doctor,JSON.stringify(doctor)).toMatchObject({ ok:true }); expect(doctor.data.doctor.plugin.version).toBe('9.8.7-tail'); expect(doctor.data.doctor.python.detail).toMatch(/Python/);
+  const doctor = await invoke('code_analyzer',{ action:'doctor' }); expect(doctor,JSON.stringify(doctor)).toMatchObject({ ok:true }); expect(doctor.data.doctor.plugin.version).toBe('9.8.7-tail'); expect(doctor.data.doctor.java.detail).toContain('Fixture Java 21'); expect(doctor.data.doctor.python.detail).toContain('Fixture Python fallback');
   const trace = readFileSync(join(home,'sf-toolkit-trace.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line)); expect(trace.find(r=>r.args[0]==='plugins')).toMatchObject({ args:['plugins','inspect','@salesforce/plugin-code-analyzer','--json'], cwd:realpathSync(join(home,'dx')), home });
   expect(await invoke('sf_lwc',{ action:'file.diagnose',file:'../outside.html' })).toMatchObject({ ok:false });
   expect(await invoke('sf_soql',{ action:'query.run',target_org:'other' })).toMatchObject({ ok:false });

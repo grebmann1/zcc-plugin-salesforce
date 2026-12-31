@@ -4,7 +4,7 @@ export const ORG_PREVIEW_STYLES = `
 .sf-org-preview-identity { display:flex; align-items:center; gap:8px; flex:1 1 240px; min-width:0; }
 .sf-org-preview-identity .sf-as-brand { flex-shrink:0; }
 .sf-org-preview-picker { min-width:0; max-width:100%; flex:1; }
-.sf-org-preview-picker > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+span.sf-org-preview-picker, .sf-org-preview-picker > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sf-org-preview-identity .af-brand-mark, .sf-org-preview-picker > svg { flex-shrink:0; }
 .sf-org-preview-controls { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; min-width:0; max-width:100%; margin-left:auto; }
 .sf-org-preview-org { display:flex; flex:0 1 auto; min-width:72px; max-width:210px; }

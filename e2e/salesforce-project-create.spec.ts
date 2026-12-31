@@ -1,4 +1,6 @@
 import { selectPicklistValue } from './fixtures/picklist.js';
+import { installFakeSf } from './fixtures/fake-sf.js';
+import { evidenceScreenshot } from './fixtures/evidence-screenshot.js';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, rmSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { test as base, expect } from './fixtures/app.js';
@@ -9,7 +11,7 @@ const test = base.extend({
     const bin = join(home, 'sf-bin');
     mkdirSync(bin, { recursive: true });
     mkdirSync(join(home, 'projects'));
-    writeFileSync(join(bin, 'sf'), `#!${process.execPath}
+    installFakeSf(bin, `
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
@@ -56,16 +58,16 @@ test('Salesforce project creation logs in before creating a connected DX project
   expect(await page.evaluate(() => window.cc.extensions.install({ kind: 'bundled', id: 'salesforce' }))).toMatchObject({ ok: true });
   await expect.poll(() => page.evaluate(async () => (await window.cc.pluginApps.list()).find(row => row.id === 'salesforce')?.status), { timeout: 30_000 }).toMatch(/running|needs-configuration/);
   await page.evaluate(() => { history.pushState({}, '', '/projects'); window.dispatchEvent(new PopStateEvent('popstate')); });
-  await page.getByRole('button', { name: 'Add machine or project', exact: true }).click();
-  await page.getByRole('button', { name: 'Salesforce project', exact: true }).click();
+  await page.getByRole('button', { name: /^Add project on / }).first().click();
+  await page.getByRole('menuitem', { name: 'Salesforce project', exact: true }).click();
   const wizard = page.getByTestId('salesforce-create-project');
   await expect(wizard).toBeVisible();
   await expect(wizard.getByLabel('Project name', { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('salesforce-create-login.png') });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('salesforce-create-login.png') });
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
   await page.setViewportSize({ width: 720, height: 900 });
   expect(await wizard.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: testInfo.outputPath('salesforce-create-login-light.png') });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('salesforce-create-login-light.png') });
   await page.setViewportSize({ width: 1440, height: 900 });
   // The native radio is visually hidden; users choose its visible label card.
   await wizard.getByText('Sandbox', { exact: true }).click();
@@ -81,7 +83,7 @@ test('Salesforce project creation logs in before creating a connected DX project
   await wizard.getByLabel('Project name', { exact: true }).fill('Acme');
   await wizard.getByLabel('Parent folder', { exact: true }).fill(join(home, 'projects'));
   expect(existsSync(join(home, 'projects/Acme'))).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath('salesforce-create-folder.png') });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('salesforce-create-folder.png') });
   writeFileSync(join(home, 'fail-config'), 'fail once');
   await wizard.getByRole('button', { name: 'Create project', exact: true }).click();
   await expect(wizard.getByRole('alert')).toContainText('Could not set');
@@ -102,7 +104,7 @@ test('Salesforce project creation logs in before creating a connected DX project
   await expect(page.locator('.project-dot--home').first()).toBeVisible();
   await page.getByRole('button', { name: 'Project actions for Acme', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Use Cloud icon', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.screenshot({ path: testInfo.outputPath('project-icon-picker.png') });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('project-icon-picker.png') });
   await page.getByRole('button', { name: 'Use Rocket icon', exact: true }).click();
   await expect(projectRow.locator('[data-project-icon="Rocket"] svg')).toBeVisible();
   await page.reload();
@@ -113,7 +115,7 @@ test('Salesforce project creation logs in before creating a connected DX project
   // Also cover the desktop IPC → runtime mutation path, independently of HTTP.
   expect(await page.evaluate(id => window.cc.projects.update(id, { icon: 'Cloud' }), project!.id)).toMatchObject({ icon: 'Cloud' });
   await expect(projectRow.locator('[data-project-icon="Cloud"] svg')).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('salesforce-project-cloud.png') });
+  await evidenceScreenshot(page, { path: testInfo.outputPath('salesforce-project-cloud.png') });
   const status = await page.evaluate(projectId => window.cc.pluginApps.callRpc('salesforce', 'status', { projectId }), project!.id);
   expect(status).toMatchObject({ defaultOrg: 'dev', targetSource: 'project', dxProject: true });
   expect(JSON.stringify(status)).not.toContain('PRIVATE_');
@@ -134,8 +136,8 @@ test('Salesforce connection failure leaves the new project available to open', a
   expect(await page.evaluate(() => window.cc.extensions.install({ kind: 'bundled', id: 'salesforce' }))).toMatchObject({ ok: true });
   await expect.poll(() => page.evaluate(async () => (await window.cc.pluginApps.list()).find(row => row.id === 'salesforce')?.status), { timeout: 30_000 }).toMatch(/running|needs-configuration/);
   await page.evaluate(() => { history.pushState({}, '', '/projects'); window.dispatchEvent(new PopStateEvent('popstate')); });
-  await page.getByRole('button', { name: 'Add machine or project', exact: true }).click();
-  await page.getByRole('button', { name: 'Salesforce project', exact: true }).click();
+  await page.getByRole('button', { name: /^Add project on / }).first().click();
+  await page.getByRole('menuitem', { name: 'Salesforce project', exact: true }).click();
   const wizard = page.getByTestId('salesforce-create-project');
   await wizard.getByRole('button', { name: 'Use a connected org', exact: true }).click();
   await selectPicklistValue(wizard.getByRole('button', { name: /^Connected org/ }), 'dev');
