@@ -121,6 +121,36 @@ describe('Agentforce lab', () => {
     await expect(lab.evaluate({ id: third.id })).rejects.toThrow();
     expect(lab.end({ id: third.id }).failed).toBe(true);
   });
+  it('names the stage and includes the Failure details from the agent', async () => {
+    const { lab, request, args } = setup();
+    const fail = { host: 'test.api.salesforce.com' as SfapHost, body: { messages: [{ type: 'Failure', message: 'Planner step exploded', code: 'ERR_PLAN_42', reason: 'fixture reason', token: 'PRIVATE_TOKEN' }] } };
+    request.mockResolvedValueOnce({ host: 'test.api.salesforce.com' as SfapHost, body: { status: 'success', compiledArtifact: { globalConfiguration: {} } } });
+    request.mockResolvedValueOnce({ host: 'test.api.salesforce.com' as SfapHost, body: { sessionId: 'remote/1', messages: [{ type: 'Failure', message: 'Opening failed' }] } });
+    await expect(lab.start(args)).rejects.toThrow(/failed agent response while opening the agent session: Opening failed.*Start a new run\./);
+    const s = await lab.start(args);
+    await lab.send({ id: s.id, text: 'Hi' });
+    request.mockResolvedValueOnce(fail);
+    const error = await lab.send({ id: s.id, text: 'Again' }).catch((e: Error) => e.message);
+    expect(error).toContain('on customer turn 2');
+    expect(error).toContain('Planner step exploded');
+    expect(error).toContain('ERR_PLAN_42');
+    expect(error).toContain('fixture reason');
+    expect(error).not.toContain('PRIVATE_TOKEN');
+    expect(error).toContain('Start a new run.');
+    const bare = await lab.start(args);
+    request.mockResolvedValueOnce({ host: 'test.api.salesforce.com' as SfapHost, body: { messages: [{ type: 'Failure' }] } });
+    await expect(lab.send({ id: bare.id, text: 'Hi' })).rejects.toThrow('on customer turn 1 (Salesforce gave no details). Start a new run.');
+  });
+  it('shows the stage in a role-play run that fails on the first turn', async () => {
+    const { lab, request, args } = setup();
+    const normal = request.getMockImplementation()!;
+    request.mockImplementation(async (token, path, body, host, signal) => path.endsWith('/messages')
+      ? { host: 'test.api.salesforce.com' as SfapHost, body: { messages: [{ type: 'Failure', message: 'Action blew up' }] } }
+      : normal(token, path, body, host, signal));
+    const started = await lab.run(args);
+    await vi.waitFor(() => expect(lab.get({ id: started.id }).execution?.phase).toBe('error'));
+    expect(lab.get({ id: started.id }).execution?.error).toMatch(/on customer turn 1: Action blew up/);
+  });
   it('enforces sequential calls, cancellation, session capacity and turn budgets', async () => {
     const { lab, request, args } = setup();
     const s = await lab.start({ ...args, scenario: { ...args.scenario, maxTurns: 1 } });
