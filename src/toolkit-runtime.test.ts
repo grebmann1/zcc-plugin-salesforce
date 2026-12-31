@@ -46,15 +46,18 @@ start_agent main:
   expect((runtime as typeof import('sf-agentic-tools')).listActionMethods()).toHaveLength(850);
   expect((await sf_search.execute({ query: 'sf.flow.quality.rules' })).matches[0]?.method).toBe('sf.flow.quality.rules');
   await expect(sf_execute.execute({ code: `
-    const rules = await sf.flow.quality.rules();
+    const rules = await sf.flow.quality.rules({quality_profile:'review'});
     const ok: boolean = rules.ok;
-    return { ok, node: typeof process, net: typeof fetch };
-  ` })).resolves.toEqual({ ok: true, node: 'undefined', net: 'undefined' });
+    return { ok, ids: rules.data.rules.map(rule => rule.id), node: typeof process, net: typeof fetch };
+  ` })).resolves.toMatchObject({
+    ok: true, node: 'undefined', net: 'undefined',
+    ids: expect.arrayContaining(['screen-field-dot-value', 'unknown-field', 'subflow-contract'])
+  });
   await expect(sf_execute.execute({ code: 'return await sf.lwc.component.list()' })).rejects.toMatchObject({ code: 'AUTHORIZATION' });
   expect(await readFile(join(dir, 'toolkit-runtime/THIRD_PARTY_NOTICES.md'), 'utf8')).toContain('QuickJS Javascript Engine');
   const options = { workspace, artifactDir: join(dir, 'evidence'), allowEffects: false, signal: new AbortController().signal, timeoutMs: 60_000 };
   for (const [name, input] of [
-    ['sf_flow', { action: 'quality.rules' }], ['code_analyzer', { action: 'recipes' }],
+    ['sf_flow', { action: 'quality.rules', quality_profile: 'review' }], ['code_analyzer', { action: 'recipes' }],
     ['sf_metadata', { action: 'manifest', metadata: [{ type: 'ApexClass', fullName: 'Example' }] }],
     ['sf_lwc', { action: 'file.diagnose', file: 'broken.js' }],
     ['sf_soql', { action: 'lsp.status' }],
@@ -65,6 +68,7 @@ start_agent main:
     const result = await runtime.executeTool(name, input, options);
     if (name === 'sf_lwc') expect(result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ provider: 'lwc-js', severity: 'error' })]));
     else expect(result.error, JSON.stringify(result)).toBeUndefined();
+    if (name === 'sf_flow') expect(result.data.count).toBe(58);
     expect(result.execution?.runId).toBeTruthy();
     expect(await stat(result.execution.resultFile)).toBeTruthy();
     expect(await runtime.readResult(result.execution.resultFile, {})).toBeTruthy();
