@@ -17,3 +17,8 @@ export function scenarioSnapshot(row: SavedScenario): ScenarioDefinition {
   return structuredClone({ name: row.name, persona: row.persona, goal: row.goal, opening: row.opening, criteria: row.criteria, maxTurns: row.maxTurns,
     origin: { id: row.id, name: row.name, revision: row.revision }, contextVariables: row.contextVariables });
 }
+/** The library row to update a batch copy to, or undefined when the copy is current, local or its source was deleted. */
+export function newerLibraryRevision(copy: { origin?: { id: string; revision: number } }, library: readonly SavedScenario[]): SavedScenario | undefined {
+  const row = copy.origin && library.find(item => item.id === copy.origin!.id);
+  return row && row.revision > copy.origin!.revision ? row : undefined;
+}

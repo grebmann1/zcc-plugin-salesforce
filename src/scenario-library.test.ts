@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSqliteDatabase } from './test-database.js';
 import { ScenarioLibrary, registerScenarioLibrary, scenarioLibraryStorage } from '../lib/scenario-library.js';
-import { scenarioSnapshot, starterScenarios } from '../lib/scenario-library-contract.js';
+import { newerLibraryRevision, scenarioSnapshot, starterScenarios } from '../lib/scenario-library-contract.js';
 import { parseLabScenario } from '../lib/agentforce-lab-contract.js';
 
 const scope = { projectId: 'p', agentPath: 'Bot.agent' };
@@ -80,5 +80,28 @@ describe('shared scenario definitions', () => {
   });
   it.each([{ id: undefined, name: 'Name', revision: 1 }, { id: 'bad/id', name: 'Name', revision: 1 }, { id: 'ok', name: '', revision: 1 }, { id: 'ok', name: 'Name', revision: 0 }])('validates source revision %#', origin => {
     expect(() => parseLabScenario({ ...definition(), origin })).toThrow();
+  });
+});
+
+describe('updating a batch copy to the latest library revision', () => {
+  const library = () => { const row = { ...starterScenarios()[0], id: 'a', revision: 3 }; return { row, copy: { key: 'shared-a', ...scenarioSnapshot({ ...row, revision: 2 }) } }; };
+  it('reports the library row only when it is newer than the copy origin', () => {
+    const { row, copy } = library();
+    expect(newerLibraryRevision(copy, [row])).toBe(row);
+    expect(newerLibraryRevision({ ...copy, origin: { ...copy.origin!, revision: 3 } }, [row])).toBeUndefined();
+    expect(newerLibraryRevision({ ...copy, origin: { ...copy.origin!, revision: 4 } }, [row])).toBeUndefined();
+  });
+  it('shows nothing for local scenarios or a deleted library scenario', () => {
+    const { row, copy } = library();
+    expect(newerLibraryRevision({ ...copy, origin: undefined }, [row])).toBeUndefined();
+    expect(newerLibraryRevision(copy, [])).toBeUndefined();
+    expect(newerLibraryRevision(copy, [{ ...row, id: 'other' }])).toBeUndefined();
+  });
+  it('replaces local edits with a detached snapshot of the new revision', () => {
+    const { row, copy } = library(); const edited = { ...copy, goal: 'Local edit' };
+    const fresh = { key: edited.key, ...scenarioSnapshot(row) };
+    expect(fresh).toMatchObject({ key: 'shared-a', goal: row.goal, origin: { id: 'a', revision: 3 } });
+    row.contextVariables.push({ name: 'later', type: 'Boolean', value: true });
+    expect(fresh.contextVariables).toEqual([]);
   });
 });

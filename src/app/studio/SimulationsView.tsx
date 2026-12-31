@@ -2,7 +2,7 @@ import { SalesforcePicklist, containsPicklistTarget } from '../components/Salesf
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageSquare, Play, SlidersHorizontal } from 'lucide-react';
 import { useStudioSplit } from './StudioResize.js';
-import { scenarioSnapshot, type SavedScenario } from '../../../lib/scenario-library-contract.js';
+import { newerLibraryRevision, scenarioSnapshot, type SavedScenario } from '../../../lib/scenario-library-contract.js';
 import { useRunWorkspaceState } from './run-workspaces.js';
 import type { ScenarioLibraryControls } from './useScenarioLibrary.js';
 import { SaveSharedScenario } from './SaveSharedScenario.js';
@@ -209,6 +209,13 @@ function AgentSimulations(props: SimulationsViewProps) {
     setScenarios(previous => previous.some(item => item.key === key) ? previous : [...previous, { key, ...scenarioSnapshot(row) }]);
     setPresets(previous => previous.includes(key) ? previous : [...previous, key]); setActiveScenario(key); showView('scenarios');
   };
+  // A newer library revision is offered, never applied: batch copies keep their edits until the user updates one.
+  const updates: Record<string, number> = {};
+  for (const row of scenarios) { const latest = shared && newerLibraryRevision(row, shared.scenarios); if (latest) updates[row.key] = latest.revision; }
+  const updateScenario = (key: string) => {
+    const latest = shared && newerLibraryRevision(scenarios.find(row => row.key === key) ?? {}, shared.scenarios);
+    if (latest) setScenarios(rows => rows.map(row => row.key === key ? { key, ...scenarioSnapshot(latest) } : row));
+  };
   useEffect(() => {
     if (!shared || shared.loading || shared.error || initialized || running || busy) return;
     // Preserve local setups from before this library was introduced.
@@ -334,7 +341,7 @@ function AgentSimulations(props: SimulationsViewProps) {
       <SimulationScenarios storageKey={`salesforce:studio:simulation-scenarios:${projectId ?? 'draft'}`} scenarios={availableScenarios} included={presets} activeKey={activeScenario} attention={new Set(batch?.lanes.filter(row => ['fail', 'inconclusive', 'error'].includes(row.status)).map(row => row.name))} disabled={running || busy !== null || Boolean(shared?.loading)} onIncludeMany={includeScenarios}
         contextFields={contextFields} inheritedContext={inheritedContext}
         contextPresets={contextPresets} presetsLoading={presetsLoading || fieldsLoading} presetsError={contextError} onReloadPresets={() => setContextRevision(v => v + 1)}
-        onSelect={setActiveScenario} onToggle={togglePreset} onEdit={editScenario} onAdd={addScenario} onRemove={key => { if (!availableScenarios.find(row => row.key === key)?.origin) setScenarios(rows => rows.filter(row => row.key !== key)); setPresets(rows => rows.filter(row => row !== key)); }}
+        onSelect={setActiveScenario} onToggle={togglePreset} onEdit={editScenario} onAdd={addScenario} updates={updates} onUpdate={updateScenario} onRemove={key => { if (!availableScenarios.find(row => row.key === key)?.origin) setScenarios(rows => rows.filter(row => row.key !== key)); setPresets(rows => rows.filter(row => row !== key)); }}
         editorFooter={shared && (() => { const row = availableScenarios.find(row => row.key === activeScenario) ?? availableScenarios[0]; if (!row) return null; const parsed = row.contextEntries ? validateContextEntries(row.contextEntries) : null; return <SaveSharedScenario library={shared} scenario={row} name={row.name} values={parsed?.values ?? row.contextVariables ?? []} disabled={running || busy !== null || Boolean(parsed && (parsed.errors.length || Object.keys(parsed.fieldErrors).length))} />; })()} />
       {batch && <button type="button" className="sf-tp-btn sf-sim-reuse" disabled={running || busy !== null} onClick={reuseScenarios}>Use scenarios from this batch</button>}
     </div>

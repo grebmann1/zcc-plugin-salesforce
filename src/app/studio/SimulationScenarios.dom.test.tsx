@@ -68,3 +68,18 @@ it('locks editing during a run while preserving navigation and caps scenario cre
   view.rerender(<SimulationScenarios scenarios={Array.from({ length: 30 }, (_, i) => row(String(i)))} included={[]} activeKey="0" attention={new Set()} disabled={false} onSelect={vi.fn()} onToggle={vi.fn()} onEdit={edit} onAdd={vi.fn()} onRemove={vi.fn()} />);
   expect((screen.getByRole('button', { name: 'Add scenario' }) as HTMLButtonElement).disabled).toBe(true);
 });
+it('offers an explicit update only for a batch copy with a newer library revision', () => {
+  const onUpdate = vi.fn();
+  const rows = [{ ...row('Returns'), origin: { id: 'a', name: 'Returns', revision: 1 } }, row('Orders')];
+  const { rerender } = render(<SimulationScenarios scenarios={rows} included={[]} activeKey="Returns" disabled={false} attention={new Set()} updates={{ Returns: 3 }} onUpdate={onUpdate}
+    onSelect={vi.fn()} onToggle={vi.fn()} onEdit={vi.fn()} onAdd={vi.fn()} onRemove={vi.fn()} />);
+  const update = screen.getByRole('button', { name: 'Update to revision 3' });
+  expect(screen.getByText(/replaces this copy, including any edits made in this batch/i)).toBeTruthy();
+  fireEvent.click(update); expect(onUpdate).toHaveBeenCalledWith('Returns');
+  rerender(<SimulationScenarios scenarios={rows} included={[]} activeKey="Orders" disabled={false} attention={new Set()} updates={{ Returns: 3 }} onUpdate={onUpdate}
+    onSelect={vi.fn()} onToggle={vi.fn()} onEdit={vi.fn()} onAdd={vi.fn()} onRemove={vi.fn()} />);
+  expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
+  rerender(<SimulationScenarios scenarios={rows} included={[]} activeKey="Returns" disabled={true} attention={new Set()} updates={{ Returns: 3 }} onUpdate={onUpdate}
+    onSelect={vi.fn()} onToggle={vi.fn()} onEdit={vi.fn()} onAdd={vi.fn()} onRemove={vi.fn()} />);
+  expect((screen.getByRole('button', { name: 'Update to revision 3' }) as HTMLButtonElement).disabled).toBe(true);
+});

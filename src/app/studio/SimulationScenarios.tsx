@@ -18,10 +18,12 @@ interface Props {
   contextPresets?: ContextPreset[]; presetsLoading?: boolean; presetsError?: string | null; onReloadPresets?(): void;
   onSelect(key: string): void; onToggle(key: string): void; onEdit(key: string, patch: Partial<EditableScenario>): void;
   onAdd(): void; onRemove(key: string): void;
+  /** Latest library revision per batch copy that is behind it; the copy only changes when the user asks. */
+  updates?: Record<string, number>; onUpdate?(key: string): void;
 }
 
 /** One scenario stays in focus while the catalogue remains available beside it. */
-export function SimulationScenarios({ variant = 'batch', showInclusion = true, editorFooter, onIncludeMany, storageKey, scenarios, included, activeKey, attention, disabled, contextFields, inheritedContext, contextPresets, presetsLoading, presetsError, onReloadPresets, onSelect, onToggle, onEdit, onAdd, onRemove }: Props) {
+export function SimulationScenarios({ variant = 'batch', showInclusion = true, editorFooter, onIncludeMany, storageKey, scenarios, included, activeKey, attention, disabled, contextFields, inheritedContext, contextPresets, presetsLoading, presetsError, onReloadPresets, onSelect, onToggle, onEdit, onAdd, onRemove, updates, onUpdate }: Props) {
   const split = useStudioSplit({ storageKey, initial: 36, breakpoint: 760, stack: false, minPane: 170 });
   const root = useRef<HTMLDivElement>(null);
   const splitRef = split.ref;
@@ -86,6 +88,10 @@ export function SimulationScenarios({ variant = 'batch', showInclusion = true, e
       <div className="sf-sim-editor-title"><label className="sf-sim-sr" htmlFor={nameId}>Scenario {index + 1} name</label><input ref={heading} disabled={disabled} id={nameId} aria-label={`Scenario ${index + 1} name`} value={active.name} maxLength={80} placeholder="Name this scenario" onChange={event => onEdit(active.key, { name: event.target.value })} />
         <button type="button" disabled={disabled || variant === 'batch' && Boolean(active.origin) && !included.includes(active.key)} className="sf-sim-icon" aria-label={variant === 'batch' && active.origin ? 'Exclude from batch' : `Remove scenario ${index + 1}`} title={variant === 'batch' && active.origin ? 'Exclude from batch' : 'Remove scenario'} onClick={() => onRemove(active.key)}><Trash2 size={15} aria-hidden="true" /></button></div>
       <p className="sf-sim-editor-intro">Define the customer, the conversation and what success looks like.</p>
+      {variant === 'batch' && onUpdate && updates?.[active.key] && <div className="sf-sim-update" role="group" aria-label="Library update">
+        <span id={`${nameId}-update`} className="sf-tp-sub">This copy uses revision {active.origin?.revision}. Updating replaces this copy, including any edits made in this batch. Earlier runs keep their revision.</span>
+        <button type="button" className="sf-tp-btn" disabled={disabled} aria-describedby={`${nameId}-update`} onClick={() => onUpdate(active.key)}>Update to revision {updates[active.key]}</button>
+      </div>}
       {variant === 'library' && <div className="sf-cases-tabs" role="tablist" aria-label="Scenario detail">{(['Setup', 'Variables'] as const).map(name => <button type="button" role="tab" key={name} id={`${nameId}-${name}`} aria-selected={tab === name} aria-controls={`${nameId}-content`} tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)} onKeyDown={event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); const next = event.key === 'Home' ? 'Setup' : event.key === 'End' ? 'Variables' : tab === 'Setup' ? 'Variables' : 'Setup'; setTab(next); document.getElementById(`${nameId}-${next}`)?.focus(); } }}>{name}</button>)}</div>}
       </header>
       <fieldset ref={body} className="sf-sim-editor-body" disabled={disabled} aria-label={`Scenario ${index + 1}`}>
