@@ -31,3 +31,20 @@ export function installFakeSf(bin: string, source: string, options: { mode?: num
   const node = join(bin, 'node.exe');
   try { linkSync(process.execPath, node); } catch { copyFileSync(process.execPath, node); }
 }
+
+/** Supply the optional Code Analyzer probes from the same isolated bin directory as sf. */
+export function installFakeAnalyzerProbes(bin: string): void {
+  const probes = {
+    java: "console.error('Fixture Java 21');",
+    python3: 'process.exitCode = 1;',
+    python: "console.log('Fixture Python fallback');"
+  };
+  for (const [name, body] of Object.entries(probes)) {
+    if (process.platform === 'win32') {
+      writeFileSync(join(bin, name + '.cjs'), body);
+      writeFileSync(join(bin, name + '.cmd'), `@echo off\r\n"%~dp0node.exe" "%~dp0${name}.cjs"\r\n`);
+    } else {
+      writeFileSync(join(bin, name), `#!${process.execPath}\n${body}`, { mode: 0o700 });
+    }
+  }
+}

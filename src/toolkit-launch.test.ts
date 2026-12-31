@@ -20,7 +20,12 @@ describe('resolveToolkitLaunch', () => {
   });
 
   it('keeps plain .exe tools such as java and python', () => {
-    expect(resolveToolkitLaunch('java', ['-version'], win(['C:\\sf\\bin\\java.exe']))).toMatchObject({ command: 'java', args: ['-version'], shell: false });
+    expect(resolveToolkitLaunch('java', ['-version'], win(['C:\\sf\\bin\\java.exe']))).toMatchObject({ command: 'C:\\sf\\bin\\java.EXE', args: ['-version'], shell: false });
+  });
+
+  it('uses an absolute path for tools and skips relative batch shims', () => {
+    const opts = win(['local\\python.cmd', 'C:\\Program Files\\Python\\python.exe'], { PATH: 'local;"C:\\Program Files\\Python"' });
+    expect(resolveToolkitLaunch('python', ['--version'], opts)).toMatchObject({ command: 'C:\\Program Files\\Python\\python.EXE', shell: false });
   });
 
   it('keeps an unresolvable command so the caller still sees ENOENT', () => {
@@ -55,6 +60,11 @@ describe('resolveToolkitLaunch', () => {
     expect(resolveToolkitLaunch('tool', ['--flag=1', 'a\\b.txt'], opts)).toEqual({
       command: 'cmd.exe', args: ['/d', '/s', '/c', '""C:\\Program Files\\tool\\tool.CMD" --flag=1 a\\b.txt"'], shell: false, env: undefined, verbatim: true
     });
+  });
+
+  it('resolves the system interpreter even when PATH is limited to fixtures', () => {
+    const opts = win(['C:\\sf\\bin\\python.cmd'], { SYSTEMROOT: 'C:\\Windows' });
+    expect(resolveToolkitLaunch('python', ['--version'], opts).command).toBe('C:\\Windows\\System32\\cmd.exe');
   });
 
   it('fails clearly instead of quoting unsafe batch arguments or paths', () => {

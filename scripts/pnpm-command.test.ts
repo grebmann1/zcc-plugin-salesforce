@@ -43,7 +43,7 @@ describe('pnpmSpawn', () => {
     const out = pnpmSpawn(['x', 'a b'], { platform: 'win32', env, execPath: 'node.exe', exists: p => /pnpm\.cmd$/.test(p) });
     expect(out).toEqual({ command: 'pnpm.cmd', args: ['x', '"a b"'], options: { shell: true } });
   });
-  it.each(['100%', '%PATH%', 'a!b', 'a^b', 'say "hi"'])('refuses %s in the cmd.exe fallback', arg => {
+  it.each(['100%', '%PATH%', 'a!b', 'a^b', 'say "hi"', 'x\ny', 'x\ry', 'x\0y'])('refuses %s in the cmd.exe fallback', arg => {
     expect(() => pnpmSpawn(['x', arg], { platform: 'win32', env: {}, exists: none })).toThrow(/Cannot start pnpm safely on Windows/);
   });
   it('still passes unsafe characters when pnpm is spawned without a shell', () => {

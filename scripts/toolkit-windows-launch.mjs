@@ -8,7 +8,7 @@ import { resolveWindowsSf } from '../lib/sf-windows-resolver.ts';
 // run with the install's node.exe and no shell). `.exe` tools such as java and python
 // spawn as before. POSIX is returned unchanged.
 
-const UNSAFE_PATH = /["%&^|<>!]/;
+const UNSAFE_PATH = /["%&^|<>!\r\n\0]/;
 const SAFE_ARG = /^[\w.:\\/=-]+$/;
 
 function lookup(env, name) {
@@ -19,7 +19,8 @@ function lookup(env, name) {
 function findOnPath(command, env, exists) {
   const exts = (lookup(env, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
   const names = win32.extname(command) ? [command] : exts.map(ext => command + ext);
-  const dirs = win32.isAbsolute(command) ? [''] : (lookup(env, 'PATH') || '').split(';').filter(Boolean);
+  const dirs = win32.isAbsolute(command) ? [''] : (lookup(env, 'PATH') || '').split(';')
+    .map(dir => dir.trim().replace(/^"(.*)"$/, '$1')).filter(dir => win32.isAbsolute(dir));
   for (const dir of dirs) for (const name of names) {
     const candidate = dir ? win32.join(dir, name) : name;
     if (exists(candidate)) return candidate;
@@ -48,10 +49,13 @@ export function resolveToolkitLaunch(command, args, {
     }
   }
   const found = findOnPath(command, env, exists);
-  if (!found || !/\.(?:cmd|bat)$/i.test(found)) return plain;
+  if (!found) return plain;
+  if (!/\.(?:cmd|bat)$/i.test(found)) return { ...plain, command: found };
   // cmd.exe cannot escape `%`, so only simple values are passed; anything else fails clearly.
   if (UNSAFE_PATH.test(found) || args.some(arg => !SAFE_ARG.test(String(arg)))) {
     throw Error(`Cannot start ${command} safely on Windows: it is a batch file and its path or arguments need cmd.exe quoting.`);
   }
-  return { command: 'cmd.exe', args: ['/d', '/s', '/c', `""${found}" ${args.join(' ')}"`], shell: false, env: undefined, verbatim: true };
+  const systemRoot = lookup(env, 'SystemRoot');
+  const interpreter = systemRoot && win32.isAbsolute(systemRoot) ? win32.join(systemRoot, 'System32', 'cmd.exe') : 'cmd.exe';
+  return { command: interpreter, args: ['/d', '/s', '/c', `""${found}" ${args.join(' ')}"`], shell: false, env: undefined, verbatim: true };
 }

@@ -19,6 +19,7 @@ export function scenarioSnapshot(row: SavedScenario): ScenarioDefinition {
 }
 /** The library row to update a batch copy to, or undefined when the copy is current, local or its source was deleted. */
 export function newerLibraryRevision(copy: { origin?: { id: string; revision: number } }, library: readonly SavedScenario[]): SavedScenario | undefined {
-  const row = copy.origin && library.find(item => item.id === copy.origin!.id);
-  return row && row.revision > copy.origin!.revision ? row : undefined;
+  const { origin } = copy;
+  if (!origin) return undefined;
+  return library.find(row => row.id === origin.id && row.revision > origin.revision);
 }

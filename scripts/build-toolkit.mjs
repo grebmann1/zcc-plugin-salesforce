@@ -60,7 +60,12 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
   const catalog = await readFile(join(pluginRoot, 'vendor/catalog.json'));
   if (createHash('sha256').update(catalog).digest('hex') !== manifest.assets.find(a => a.name.endsWith('-catalog.json')).sha256) throw Error('Toolkit catalog integrity mismatch');
   const lockHash = createHash('sha256').update(await readFile(join(pluginRoot, 'package-lock.json'))).digest('hex');
-  const stamp = `${manifest.sourceCommit}:${lockHash}:13`;
+  // Invalidate cached bundles when the host adapter or Windows resolver changes.
+  const buildHash = createHash('sha256');
+  for (const file of ['scripts/build-toolkit.mjs', 'scripts/toolkit-windows-launch.mjs', 'lib/sf-windows-resolver.ts']) {
+    buildHash.update(await readFile(join(pluginRoot, file)));
+  }
+  const stamp = `${manifest.sourceCommit}:${lockHash}:${buildHash.digest('hex')}`;
   const runtimeFiles = ['sdk.mjs', 'code-worker.js', 'emscripten-module.wasm'];
   if (await readFile(join(output, 'build-stamp'), 'utf8').catch(() => '') === stamp &&
       (await Promise.all(runtimeFiles.map(name => stat(join(output, name)).then(file => file.isFile() && file.size > 0, () => false)))).every(Boolean)) return;
@@ -69,6 +74,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
   const resourcePackages = new Map();
   const esbuild = createRequire(require.resolve('vite/package.json'))('esbuild');
   try {
+    let patchedExecutors = 0;
     const result = await esbuild.build({
       // Core's default Pino logger launches relative worker scripts. Use its
       // public memory-logger mode inside this isolated bundle instead. Retain
@@ -87,6 +93,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
               // A short name makes oclif query npm before inspecting the local
               // plugin. Offline hosts and private certificate chains then time
               // out even when Code Analyzer is already installed and ready.
+              patchedExecutors++;
               return { contents: patchToolkitSpawn(patchCodeAnalyzerProbe(source)), loader: 'js' };
             }
             if (kind.negotiate) {
@@ -135,6 +142,7 @@ export async function buildToolkitRuntime(output = join(pluginRoot, 'toolkit-run
         }
       }], logLevel: 'warning'
     });
+    if (patchedExecutors !== 1) throw Error('Expected exactly one toolkit process executor');
     assertToolkitImports(result.metafile.outputs);
     // Worker(new URL(...)) and Emscripten's relative Wasm URL are outside
     // esbuild's static import graph. Preserve both names beside the ESM SDK.

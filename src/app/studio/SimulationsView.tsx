@@ -209,12 +209,19 @@ function AgentSimulations(props: SimulationsViewProps) {
     setScenarios(previous => previous.some(item => item.key === key) ? previous : [...previous, { key, ...scenarioSnapshot(row) }]);
     setPresets(previous => previous.includes(key) ? previous : [...previous, key]); setActiveScenario(key); showView('scenarios');
   };
-  // A newer library revision is offered, never applied: batch copies keep their edits until the user updates one.
+  // A failed or pending refresh can leave stale rows in the library.
+  const library = shared && !shared.loading && !shared.error ? shared.scenarios : [];
   const updates: Record<string, number> = {};
-  for (const row of scenarios) { const latest = shared && newerLibraryRevision(row, shared.scenarios); if (latest) updates[row.key] = latest.revision; }
+  for (const row of scenarios) {
+    const latest = newerLibraryRevision(row, library);
+    if (latest) updates[row.key] = latest.revision;
+  }
   const updateScenario = (key: string) => {
-    const latest = shared && newerLibraryRevision(scenarios.find(row => row.key === key) ?? {}, shared.scenarios);
-    if (latest) setScenarios(rows => rows.map(row => row.key === key ? { key, ...scenarioSnapshot(latest) } : row));
+    if (running || busy) return;
+    setScenarios(rows => rows.map(row => {
+      const latest = row.key === key && newerLibraryRevision(row, library);
+      return latest ? { key, ...scenarioSnapshot(latest) } : row;
+    }));
   };
   useEffect(() => {
     if (!shared || shared.loading || shared.error || initialized || running || busy) return;

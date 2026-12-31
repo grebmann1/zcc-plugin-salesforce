@@ -10,7 +10,7 @@ export function quoteCmdArg(arg) {
 }
 
 // cmd.exe cannot escape `%` (or reliably `!`, `^`, `"`), so such arguments are refused, not quoted.
-const UNSAFE_ARG = /["%^!]/;
+const UNSAFE_ARG = /["%^!\r\n\0]/;
 
 function pnpmEntryFromEnv(env) {
   const entry = env.npm_execpath;
@@ -46,7 +46,7 @@ export function pnpmSpawn(args, { platform = process.platform, env = process.env
   if (found?.exe) return { command: found.exe, args, options: {} };
   if (found?.entry) return { command: execPath, args: [found.entry, ...args], options: {} };
   if (args.some(arg => UNSAFE_ARG.test(String(arg)))) {
-    throw Error('Cannot start pnpm safely on Windows: it is a batch file and an argument contains one of % ! ^ " that cmd.exe cannot pass through. Install a standalone pnpm (pnpm.exe) or remove the character.');
+    throw Error('Cannot start pnpm safely on Windows: it is a batch file and an argument contains a control character or one of % ! ^ " that cmd.exe cannot pass through. Install a standalone pnpm (pnpm.exe) or remove the character.');
   }
   return { command: 'pnpm.cmd', args: args.map(quoteCmdArg), options: { shell: true } };
 }

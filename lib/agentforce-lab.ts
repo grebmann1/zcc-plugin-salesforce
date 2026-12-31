@@ -4,7 +4,7 @@ import { DEFAULT_LAB_MODEL, labRecord, labText, parseLabScenario, type LabEngine
 import { JUDGE_REQUEST_LIMIT, LAB_JUDGE_PROMPT, judgeSource, evaluateGroundedVerdict } from './lab-evaluation.js';
 import type { ResolvedOrg } from './types.js';
 import { AGENT_SOURCE_MAX, type TurnTrace } from './studio-contract.js';
-import { REHEARSAL_TRACE_REASON, TraceCache, normalizeTrace, unavailableTrace } from './agentforce-trace.js';
+import { REHEARSAL_TRACE_REASON, TraceCache, normalizeTrace, redactText, unavailableTrace } from './agentforce-trace.js';
 import { sourceLocations } from './agent-script-parse.js';
 import { parsePreviewContext, type PreviewContextVariable } from './preview-context.js';
 
@@ -23,20 +23,21 @@ type Session = {
 const MAX_TRACE_CALLS = 200;
 
 /** Short, bounded detail of one Failure message: its text plus any code/reason strings. Never the whole payload. */
-function failureDetail(message: Record<string, unknown>): string {
+function failureDetail(message: Record<string, unknown>, token: string): string {
+  const secrets = [token, message.token, message.accessToken, message.sessionId].filter((value): value is string => typeof value === 'string' && !!value);
   const parts = ['message', 'errorMessage', 'code', 'errorCode', 'reason']
     .map(key => message[key]).filter((value): value is string => typeof value === 'string' && !!value.trim())
-    .map(value => value.replace(/\s+/g, ' ').trim().slice(0, 300));
+    .map(value => redactText(secrets.reduce((text, secret) => text.replaceAll(secret, '••••'), value)).replace(/\s+/g, ' ').trim().slice(0, 300));
   return [...new Set(parts)].join(' | ').slice(0, 600);
 }
 
 /** `stage` names the agent (Preview API) call, so a Failure says where it happened. */
-function responseText(body: Record<string, unknown>, stage: string): { text: string; planId?: string } {
+function responseText(body: Record<string, unknown>, stage: string, token: string): { text: string; planId?: string } {
   const messages = Array.isArray(body.messages) ? body.messages.map(labRecord) : [];
   const text = messages.map(m => typeof m.message === 'string' ? m.message : '').filter(Boolean).join('\n');
   const failures = messages.filter(m => m.type === 'Failure');
   if (failures.length) {
-    const detail = failures.map(failureDetail).filter(Boolean).join(' | ').slice(0, 900);
+    const detail = failures.map(message => failureDetail(message, token)).filter(Boolean).join(' | ').slice(0, 900);
     throw new Error(`Salesforce returned a failed agent response ${stage}${detail ? `: ${detail}` : ' (Salesforce gave no details)'}. Start a new run.`);
   }
   if (text.length > 32_000) throw new Error('Agent response exceeds the transcript limit. This run is incomplete.');
@@ -152,7 +153,7 @@ export class AgentforceLab {
         }, compiled.host, controller.signal);
         s.remoteId = labText(started.body.sessionId, 'Salesforce session', 256);
         s.host = started.host;
-        const welcome = responseText(started.body, 'while opening the agent session');
+        const welcome = responseText(started.body, 'while opening the agent session', s.token);
         if (welcome.text) s.turns.push({ role: 'agent', ...welcome });
       }
       controller.signal.throwIfAborted();
@@ -180,7 +181,7 @@ export class AgentforceLab {
         const result = await this.transport.request(s.token, `${PREVIEW}/${encodeURIComponent(s.remoteId!)}/messages`, {
           message: { sequenceId: ++s.sequence, type: 'Text', text }, variables: []
         }, s.host, s.controller.signal);
-        reply = responseText(result.body, `on customer turn ${s.turns.filter(t => t.role === 'user').length}`);
+        reply = responseText(result.body, `on customer turn ${s.turns.filter(t => t.role === 'user').length}`, s.token);
       }
       s.controller.signal.throwIfAborted();
       if (!reply.text.trim()) throw new Error('The agent returned no reply. This run is incomplete.');

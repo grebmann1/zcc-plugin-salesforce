@@ -123,7 +123,7 @@ describe('Agentforce lab', () => {
   });
   it('names the stage and includes the Failure details from the agent', async () => {
     const { lab, request, args } = setup();
-    const fail = { host: 'test.api.salesforce.com' as SfapHost, body: { messages: [{ type: 'Failure', message: 'Planner step exploded', code: 'ERR_PLAN_42', reason: 'fixture reason', token: 'PRIVATE_TOKEN' }] } };
+    const fail = { host: 'test.api.salesforce.com' as SfapHost, body: { messages: [{ type: 'Failure', message: 'Planner step exploded', code: 'ERR_PLAN_42', reason: 'fixture reason PRIVATE_TOKEN PRIVATE_JWT', errorMessage: 'Bearer sensitive123 user@example.org access_token=hidden', token: 'PRIVATE_TOKEN' }] } };
     request.mockResolvedValueOnce({ host: 'test.api.salesforce.com' as SfapHost, body: { status: 'success', compiledArtifact: { globalConfiguration: {} } } });
     request.mockResolvedValueOnce({ host: 'test.api.salesforce.com' as SfapHost, body: { sessionId: 'remote/1', messages: [{ type: 'Failure', message: 'Opening failed' }] } });
     await expect(lab.start(args)).rejects.toThrow(/failed agent response while opening the agent session: Opening failed.*Start a new run\./);
@@ -135,6 +135,7 @@ describe('Agentforce lab', () => {
     expect(error).toContain('Planner step exploded');
     expect(error).toContain('ERR_PLAN_42');
     expect(error).toContain('fixture reason');
+    expect(error).not.toMatch(/sensitive123|user@example|hidden|PRIVATE_JWT/);
     expect(error).not.toContain('PRIVATE_TOKEN');
     expect(error).toContain('Start a new run.');
     const bare = await lab.start(args);

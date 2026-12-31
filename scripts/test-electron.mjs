@@ -31,9 +31,9 @@ try {
     console.error(error.message);
   }
   if (pnpm) {
-  const run = spawnSync(pnpm.command, pnpm.args, { ...pnpm.options, cwd: host, stdio: 'inherit', env: { ...process.env, ZCC_BUNDLED_PLUGINS_DIR: overlay, SALESFORCE_PLUGIN_RUNTIME: join(root, 'dist/plugin') } });
-  if (run.error) console.error(spawnFailureMessage(run.error));
-  else if (spawnSignalMessage(run)) console.error(spawnSignalMessage(run));
-  process.exitCode = run.status ?? 1;
+    const run = spawnSync(pnpm.command, pnpm.args, { ...pnpm.options, cwd: host, stdio: 'inherit', env: { ...process.env, ZCC_BUNDLED_PLUGINS_DIR: overlay, SALESFORCE_PLUGIN_RUNTIME: join(root, 'dist/plugin') } });
+    if (run.error) console.error(spawnFailureMessage(run.error));
+    else if (spawnSignalMessage(run)) console.error(spawnSignalMessage(run));
+    process.exitCode = run.status ?? 1;
   } else process.exitCode = 1;
 } finally { rmSync(staged, { recursive: true, force: true }); }

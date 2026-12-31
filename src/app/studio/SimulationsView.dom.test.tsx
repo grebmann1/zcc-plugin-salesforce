@@ -540,7 +540,12 @@ it('updates one batch copy to the latest library revision on request and discard
   await screen.findByText('3 of 3 scenarios · 3 selected');
   fireEvent.change(screen.getByLabelText('Scenario 1 goal'), { target: { value: 'Local batch goal' } });
   expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
-  view.rerender(<SimulationsView {...props} scenarioLibrary={{ ...shared, scenarios: rows.map(row => ({ ...row, revision: 2, goal: 'Updated library goal' })) }} />);
+  const refreshed = { ...shared, scenarios: rows.map(row => ({ ...row, revision: 2, goal: 'Updated library goal' })) };
+  for (const state of [{ loading: true }, { error: 'Library unavailable' }]) {
+    view.rerender(<SimulationsView {...props} scenarioLibrary={{ ...refreshed, ...state }} />);
+    expect(screen.queryByRole('button', { name: /Update to revision/ })).toBeNull();
+  }
+  view.rerender(<SimulationsView {...props} scenarioLibrary={refreshed} />);
   expect((screen.getByLabelText('Scenario 1 goal') as HTMLTextAreaElement).value).toBe('Local batch goal');
   fireEvent.click(screen.getByRole('button', { name: 'Update to revision 2' }));
   expect((screen.getByLabelText('Scenario 1 goal') as HTMLTextAreaElement).value).toBe('Updated library goal');
