@@ -118,7 +118,8 @@ describe('fetch latest helpers', () => {
   });
 
   it('locates where the project keeps a component, in any package directory or folder layout', async () => {
-    const root = realpathSync(temp());
+    // Match fs.promises.realpath, which expands a Windows 8.3 temp directory.
+    const root = realpathSync.native(temp());
     put(root, 'sfdx-project.json', JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }, { path: 'packages/billing' }, { path: 'gone' }] }));
     put(root, 'force-app/main/default/classes/A.cls', '');
     put(root, 'packages/billing/src/classes/B.cls', '');

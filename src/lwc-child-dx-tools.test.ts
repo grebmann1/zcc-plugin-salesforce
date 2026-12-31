@@ -1,12 +1,20 @@
 import { mkdtemp, realpath, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createFakePluginHost } from '@zana-ai/zcc-plugin-sdk/testing';
 import { createSalesforcePlugin } from '../lib/plugin.js';
 import { createNodeDeps } from '../lib/node-deps.js';
 import { toolkitRuntimeLoader } from '../lib/toolkit-runtime.js';
 import type { SalesforcePluginSdk } from '../lib/sdk-contract.js';
+
+// Keep the cold SDK import separate from the time budget for each LWC operation test.
+const loadRuntime = toolkitRuntimeLoader();
+beforeAll(async () => {
+  await loadRuntime().catch((error: unknown) => {
+    throw new Error(`${error instanceof Error ? error.message : String(error)} These tests use the built toolkit runtime: run \`npm run build\` first.`);
+  });
+}, 90_000);
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
@@ -21,9 +29,7 @@ async function setup() {
   await save(`${relativeBundle}/qaHello.html`, '<template><p>{message}</p></template>');
   const { zcc, harness } = createFakePluginHost({ pluginId: 'salesforce', listProjects: async () => [{ id: 'p', name: 'Plugin repository', path: root, local: true }] }); cleanups.push(() => harness.dispose());
   const deps = createNodeDeps(); deps.execSf = vi.fn(async () => ({ code: 0, stdout: '{"result":{"sandboxes":[]}}', stderr: '' }));
-  const runtime = await toolkitRuntimeLoader()().catch((error: unknown) => {
-    throw new Error(`${error instanceof Error ? error.message : String(error)} These tests use the built toolkit runtime: run \`npm run build\` first.`);
-  });
+  const runtime = await loadRuntime();
   const execute = vi.fn(runtime.executeTool);
   await createSalesforcePlugin(zcc, deps, undefined, async () => ({ ...runtime, executeTool: execute }));
   const tool = (name: string) => harness.agentTools.find(row => row.name === name)!;
