@@ -1,7 +1,7 @@
-# sf-agentic-tools v0.3.2
+# sf-agentic-tools v0.3.3
 
-Pinned release from the sf-agentic-tools project, tag v0.3.2, source commit
-475639e77a987d51b178ffdc40e3889a0ba5f17f. The archive, catalog and release manifest
+Built from the sf-agentic-tools project at version 0.3.3, source commit
+e954365fe1d6d2ca0dbbcb7c6e11df36b89a301c. The archive, catalog and release manifest
 retain their release hashes. SHA256SUMS uses the local catalog filename.
 
 To upgrade, replace the archive, manifest, catalog, notice/license and checksums,

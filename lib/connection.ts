@@ -22,11 +22,13 @@ export class ConnectionManager {
 
   constructor(
     private readonly deps: SalesforceDeps,
-    private readonly getSettings: () => Promise<{ defaultOrg: string; apiVersion: string }>
+    private readonly getSettings: () => Promise<{ defaultOrg: string; apiVersion: string }>,
+    private readonly onSessionChange?: () => void
   ) {}
 
   /** Drops cached org sessions; the roster stays (see `refreshOrgs`). */
   invalidate(alias?: string): void {
+    this.onSessionChange?.();
     if (!alias) this.cache.clear();
     else this.cache.delete(alias);
   }
@@ -50,6 +52,7 @@ export class ConnectionManager {
 
   /** Forgets the roster, so the next read runs `sf org list` again (after a sign-in, or when the user refreshes). */
   refreshOrgs(): void {
+    this.onSessionChange?.();
     this.orgs = null;
   }
 
@@ -88,6 +91,7 @@ export class ConnectionManager {
       return cached.org;
     }
     const org = await this.display(alias, settings.apiVersion || DEFAULT_API_VERSION);
+    if (cached) this.onSessionChange?.();
     this.cache.delete(alias);
     this.cache.set(alias, { org, at: this.deps.now() });
     if (this.cache.size > 50) this.cache.delete(this.cache.keys().next().value!);
@@ -121,6 +125,8 @@ export class ConnectionManager {
       assertTarget(org);
       response = await this.deps.request(org, req);
     }
+    // A denied read can signal changed access. Writes can change the schema.
+    if (response.status === 403 || req.method !== 'GET') this.onSessionChange?.();
     return { org, response };
   }
 

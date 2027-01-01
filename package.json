@@ -1,6 +1,6 @@
 {
   "name": "@zcc-ext/salesforce",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "imports": {
@@ -76,7 +76,7 @@
     "fast-xml-parser": "5.12.1",
     "lucide-react": "^1.47.0",
     "monaco-editor": "^0.54.0",
-    "sf-agentic-tools": "file:vendor/sf-agentic-tools-0.3.2.tgz",
+    "sf-agentic-tools": "file:vendor/sf-agentic-tools-0.3.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {
