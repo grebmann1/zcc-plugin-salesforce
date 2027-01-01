@@ -92,6 +92,7 @@ export class WorkbenchService {
       apex(input: unknown, origin: { threadId: string; operatorApprovedOrgId?: string }): Promise<ToolResult>;
       lwc(input: unknown): Promise<ToolResult>;
       changed?(scope: { projectId: string }): void;
+      onDeploy?(): void;
     },
   ) {}
 
@@ -298,6 +299,7 @@ export class WorkbenchService {
       })
       .finally(async () => {
         try {
+          if (!this.disposed && row.kind === "deploy.start") this.deps.onDeploy?.();
           if (!this.disposed) await this.update(row);
         } finally {
           this.active.delete(row.id);
@@ -437,6 +439,7 @@ export class WorkbenchService {
           ? "succeeded"
           : "failed"
         : "submitted";
+    if (!this.disposed && row.kind === "deploy.start" && result.done === true) this.deps.onDeploy?.();
     row.summary = typeof result.status === "string" ? result.status : row.state;
     row.data = publicEvidence(data);
     await this.update(row);

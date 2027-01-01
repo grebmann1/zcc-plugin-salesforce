@@ -8,7 +8,7 @@ import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import catalog from '../vendor/catalog.json';
 import toolkitRelease from '../vendor/release-manifest.json';
-import type { CodeModeReadMethod, CodeModeOptions } from 'sf-agentic-tools';
+import type { CodeModeReadMethod, CodeModeOptions, SoqlMetadataCache } from 'sf-agentic-tools';
 import type { PublicOrgView, SalesforceSdk } from './sdk-contract.js';
 import type { SalesforceToolCallContext, SalesforceToolProvider, ToolkitDescription, ToolkitRuntime } from './tool-provider-contract.js';
 import { jsonPreview } from './preview-json.js';
@@ -49,6 +49,25 @@ export class SalesforceToolkitAdapter {
   private runs = new Map<string, SavedRun>();
   private active = new Set<AbortController>();
   private disposed = false;
+  // One bounded cache per adapter. Keep the SDK lazy and never share a handle
+  // across project registrations, DX roots or org selections.
+  private metadata?: { key: string; cache: SoqlMetadataCache };
+
+  clearMetadata() {
+    this.metadata?.cache.clear();
+    this.metadata = undefined;
+  }
+
+  private metadataFor(runtime: ToolkitRuntime, scope: ToolkitScope, workspace: string, executionWorkspace: string) {
+    if (!scope.orgAlias || !runtime.createSoqlMetadataCache) return undefined;
+    const key = JSON.stringify([scope.projectId, workspace, executionWorkspace, scope.orgAlias]);
+    if (this.metadata?.key !== key) {
+      this.clearMetadata();
+      this.metadata = { key, cache: runtime.createSoqlMetadataCache() };
+    }
+    return this.metadata.cache;
+  }
+
   constructor(private readonly deps: {
     provider(): Promise<SalesforceToolProvider>;
     scope(context: SalesforceToolCallContext): Promise<ToolkitScope>;
@@ -76,6 +95,7 @@ export class SalesforceToolkitAdapter {
     if (context.signal?.aborted) abort();
     let directory: string | undefined;
     let retained = false;
+    let invalidateMetadata = false;
     try {
       if (this.disposed) return failure('unavailable', 'The toolkit adapter has stopped.');
       if (await this.deps.provider() === 'builtin') return failure('provider_disabled', 'Toolkit tools are disabled in Salesforce plugin settings.');
@@ -119,6 +139,7 @@ export class SalesforceToolkitAdapter {
       directory = await mkdtemp(join(root, 'call-'));
       const before = name === 'sf_flow' && input.action === 'fix.apply' ? await fileRevision(workspace, input.file, controller.signal) : null;
       controller.signal.throwIfAborted();
+      invalidateMetadata = !local && (effects || (name === 'sf_metadata' && String(input.action).startsWith('deploy.')));
       const result = await runtime.executeTool(name, input, {
         workspace: executionWorkspace, artifactDir: directory, timeoutMs: 120_000, signal: controller.signal,
         allowEffects: effects && decision.approved, ...(saved ? { resume: saved.runFile } : {})
@@ -158,6 +179,7 @@ export class SalesforceToolkitAdapter {
       return failure(controller.signal.aborted ? 'interrupted' : 'toolkit_failed', error instanceof Error ? error.message : 'Toolkit operation failed.');
     } finally {
       this.active.delete(controller); context.signal?.removeEventListener('abort', abort);
+      if (invalidateMetadata) this.clearMetadata();
       if (directory && (!retained || this.disposed)) await rm(directory, { recursive: true, force: true });
       await this.pruneRuns();
     }
@@ -238,6 +260,7 @@ export class SalesforceToolkitAdapter {
         workspace: executionWorkspace, artifactDir: taskDir, maxCalls: 8,
         // The first cold macOS host-session lookup can exceed the SDK's local deadline.
         ...(scope.orgAlias ? { timeoutMs: 60_000 } : {}),
+        soqlMetadataCache: this.metadataFor(runtime, scope, workspace, executionWorkspace),
         soqlTransport: hostSoqlTransport(this.deps.sdk, () => connection, current),
         readPolicy: {
           methods, maxRows: 25,
@@ -263,7 +286,10 @@ export class SalesforceToolkitAdapter {
             if (!decision.approved || abort.aborted || !await current()) return false;
             if (!org) return true;
             const fresh = await this.deps.sdk.connect({ alias: scope.orgAlias });
-            return fresh.orgId === org.orgId && fresh.username === org.username;
+            const same = fresh.orgId === org.orgId && fresh.username === org.username &&
+              fresh.alias === org.alias && fresh.apiVersion === org.apiVersion && fresh.instanceUrl === org.instanceUrl;
+            if (!same) this.clearMetadata();
+            return same;
           }
         },
         projectResult: async result => {
@@ -344,7 +370,10 @@ export class SalesforceToolkitAdapter {
     this.runs.clear();
     if (this.root) await rm(await this.root, { recursive: true, force: true });
   }
-  cancelActive() { for (const controller of this.active) controller.abort(); }
+  cancelActive() {
+    this.clearMetadata();
+    for (const controller of this.active) controller.abort();
+  }
   private changed(scope: { projectId: string; path?: string }) {
     if (!this.disposed) { try { this.deps.changed?.(scope); } catch { /* A notification failure cannot undo committed files. */ } }
   }

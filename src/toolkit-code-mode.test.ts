@@ -166,3 +166,54 @@ it('executes the packaged SDK query with the host session, binds evidence to tha
   f.org.orgId = 'different';
   expect(await read()).toMatchObject({code:'scope_mismatch'});
 });
+
+const liveQuery = 'const r=await sf.soql.query.run({query:"SELECT Id FROM Account LIMIT 1"});return {ok:r.ok,count:r.data.result.sample_rows.length,id:r.execution.runId}';
+it('caches only schema across programs, still authorizes every call and records independent evidence', async () => {
+  const f = await fixture();
+  const first = await f.run(liveQuery);
+  expect(first).toMatchObject({ok:true,count:1});
+  expect(f.request.mock.calls.map(([p]) => p).sort()).toEqual(['/query/', '/sobjects', '/sobjects/Account/describe', '/tooling/sobjects']);
+  f.request.mockClear();
+  const second = await f.run(liveQuery);
+  expect(second).toMatchObject({ok:true,count:1});
+  expect(second.id).not.toBe(first.id);
+  expect(f.request.mock.calls.map(([p]) => p)).toEqual(['/query/']);
+  expect(f.confirm).toHaveBeenCalledTimes(2);
+  f.confirm.mockResolvedValueOnce({approved:false});
+  await expect(f.run(liveQuery)).resolves.toMatchObject({code:'AUTHORIZATION'});
+  expect(f.request).toHaveBeenCalledTimes(1);
+  f.adapter.clearMetadata();
+  await f.run(liveQuery);
+  expect(f.request).toHaveBeenCalledTimes(5);
+});
+
+it('separates registered projects even at the same physical root and drops changed identities', async () => {
+  const f = await fixture();
+  await f.run(liveQuery);
+  f.request.mockClear();
+  f.scope.projectId = 'other';
+  expect(await f.adapter.executeCode({code:liveQuery}, {...ctx,projectId:'other'})).toMatchObject({ok:true});
+  expect(f.request).toHaveBeenCalledTimes(4);
+  f.scope.projectId = 'p';
+  await f.run(liveQuery);
+  expect(f.request).toHaveBeenCalledTimes(8);
+  f.org.username='another@example.invalid';
+  await f.run(liveQuery);
+  expect(f.request).toHaveBeenCalledTimes(12);
+  f.confirm.mockImplementationOnce(async () => { f.org.instanceUrl='https://other.invalid'; return {approved:true}; });
+  await expect(f.run(liveQuery)).resolves.toMatchObject({code:'AUTHORIZATION'});
+  expect(f.request).toHaveBeenCalledTimes(12);
+  await f.run(liveQuery);
+  expect(f.request).toHaveBeenCalledTimes(16);
+});
+
+it('invalidates warm reads on cancellation and refuses guest cache overrides', async () => {
+  const f = await fixture();
+  await f.run(liveQuery);
+  f.adapter.cancelActive();
+  f.request.mockClear();
+  expect(await f.run(liveQuery)).toMatchObject({ok:true});
+  expect(f.request).toHaveBeenCalledTimes(4);
+  expect(await f.adapter.executeCode({code:liveQuery,soqlMetadataCache:{}},ctx)).toMatchObject({code:'INPUT'});
+  expect(f.request).toHaveBeenCalledTimes(4);
+});

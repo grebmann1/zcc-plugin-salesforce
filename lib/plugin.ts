@@ -200,7 +200,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
     };
   };
   const readSettings = (): Promise<PluginSettingsValues> => contexts.settings();
-  const connections = new ConnectionManager(deps, readSettings);
+  const connections = new ConnectionManager(deps, readSettings, () => toolkit.clearMetadata());
   const contexts = new ProjectContexts({
     settings: readSharedSettings,
     projects: () => zcc.sdk.projects.list(),
@@ -327,6 +327,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
   }, deps.now);
   // Every window refreshes on this; the one that made the change skips its own echo.
   const publishContextChanged = (projectId: string | null | undefined, args: unknown) => {
+    toolkit.clearMetadata();
     const origin = contextOrigin(args);
     zcc.realtime.publish(CONTEXT_CHANGED_CHANNEL, { projectId, changeId: randomUUID(), ...(origin ? { origin } : {}) });
   };
@@ -347,6 +348,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
 
   const workbench = new WorkbenchService({
     sdk, contexts, fs: deps, kv: zcc.storage.kv,
+    onDeploy: () => toolkit.clearMetadata(),
     changed: scope => zcc.realtime.publish(STUDIO_CHANGED_CHANNEL, { ...scope, kind: 'files' }),
     apex: (input, origin) => runApex(input, origin, sdk, artifacts, deps, readSettings),
     lwc: (input) => runLwc(input, deps, readSettings, artifacts)
@@ -440,6 +442,7 @@ export async function createSalesforcePlugin(zcc: ZccPluginApi, deps: Salesforce
       if (mode === 'inherit') await zcc.storage.kv.delete(approvalKey(id));
       else await zcc.storage.kv.set(approvalKey(id), mode);
     }
+    toolkit.clearMetadata();
     guardrail.clearOrg(id);
   };
   // Settings RPCs remain outside the agent action allowlist.

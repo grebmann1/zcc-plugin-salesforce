@@ -86,7 +86,9 @@ function fixture() {
     data: { success: true },
   }));
   const changed = vi.fn();
+  const onDeploy = vi.fn();
   const service = new WorkbenchService({
+    onDeploy,
     sdk: sdk as unknown as SalesforceSdk,
     contexts,
     fs,
@@ -121,6 +123,7 @@ function fixture() {
     run,
     settle,
     fallback,
+    onDeploy,
     changed,
   };
 }
@@ -234,7 +237,9 @@ describe("workbench evidence and operations", () => {
     await f.run(() => f.service.start({ kind: "retrieve.start", components: ["Flow:One"] })); await f.settle();
     f.sdk.execSf.mockResolvedValue({ code: 0, stdout: '{"result":{"done":true,"success":true,"files":[{"state":"Changed"}]}}', stderr: "" });
     await f.run(() => f.service.start({ kind: "retrieve.preview" })); await f.settle();
+    expect(f.onDeploy).not.toHaveBeenCalled();
     await f.run(() => f.service.start({ kind: "deploy.start", components: ["Flow:One"], tests: ["OneTest"] })); await f.settle();
+    expect(f.onDeploy).toHaveBeenCalledTimes(1);
     expect(f.changed).not.toHaveBeenCalled();
   });
   it("keeps download success if notifications fail and stops notifications after disposal", async () => {

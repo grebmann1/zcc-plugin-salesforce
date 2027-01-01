@@ -130,7 +130,7 @@ test('Salesforce toolkit: compiled SDK, realistic CLI capture, isolated context 
   const projectId = await win.evaluate(async path => { const r=await window.cc.projects.add(path); if(!r.ok) throw Error(r.message); return r.value.id; },join(home,'dx'));
   const invoke = (tool:string,input:unknown) => win.evaluate(({ projectId,tool,input }) => window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ projectId,action:'call',tool,input }), { projectId,tool,input }) as Promise<any>;
   const catalog:any = await win.evaluate(()=>window.cc.pluginApps.callRpc('salesforce','toolkit.run',{ action:'list' }));
-  expect(catalog.version).toBe('0.3.2');
+  expect(catalog.version).toBe('0.3.3');
   expect(catalog.tools).toHaveLength(21);
   const soql = await invoke('sf_soql', { action: 'lsp.status' });
   expect(soql, JSON.stringify(soql)).toMatchObject({ ok: true });

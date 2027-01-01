@@ -535,3 +535,24 @@ describe('approval identity checks', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+it('invalidates metadata on roster refresh, session replacement and authentication retries', async () => {
+  const clear = vi.fn();
+  let count = 0;
+  const manager = new ConnectionManager(deps({
+    exec: () => ({ code: 0, stdout: displayJson(), stderr: '' }),
+    request: () => ({ status: [401, 200, 403][count++] ?? 200, json: {}, text: '' })
+  }), async () => ({defaultOrg:'dev',apiVersion:'62.0'}), clear);
+  await manager.connect();
+  await manager.connect();
+  expect(clear).not.toHaveBeenCalled();
+  manager.refreshOrgs();
+  await manager.connect({forceRefresh:true});
+  expect(clear).toHaveBeenCalledTimes(2);
+  await manager.request('/query/', {method:'GET'});
+  expect(clear).toHaveBeenCalledTimes(3);
+  await manager.request('/query/', {method:'GET'});
+  expect(clear).toHaveBeenCalledTimes(4);
+  await manager.request('/metadata/', {method:'POST'});
+  expect(clear).toHaveBeenCalledTimes(5);
+});
