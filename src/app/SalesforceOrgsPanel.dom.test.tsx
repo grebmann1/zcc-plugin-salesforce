@@ -77,7 +77,8 @@ describe('Salesforce hub', () => {
     const probe = render(<HubProjectProbe />);
     const hub = mount('agentforce');
     await screen.findByTestId('workbench');
-    expect(screen.getByTestId('hub-studio-project').textContent).toBe('sf');
+    // The workbench renders before the effect publishes its project to other panels.
+    await waitFor(() => expect(screen.getByTestId('hub-studio-project').textContent).toBe('sf'));
     await chooseDraftProject();
     expect(screen.getByTestId('hub-studio-project').textContent).toBe('draft');
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Deployments' }));
